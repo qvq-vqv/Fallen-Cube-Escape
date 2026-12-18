@@ -125,8 +125,53 @@ document.addEventListener('DOMContentLoaded', () => {
     const settingsLowPowerBtn = document.getElementById('settings-low-power-btn');
     const settingsThreatPreviewBtn = document.getElementById('settings-threat-preview-btn');
     const settingsDevModeBtn = document.getElementById('settings-devmode-btn');
-    // Playtest build: hide the Dev Mode / Unlock All Levels card entirely.
-    if (window.DAWN_CUBE_PLAYTEST) settingsDevModeBtn?.closest('.settings-card')?.classList.add('is-hidden');
+    const settingsDevGate = document.getElementById('settings-dev-gate');
+    const settingsDevPassword = document.getElementById('settings-dev-password');
+    const settingsDevPasswordBtn = document.getElementById('settings-dev-password-btn');
+
+    // Developer mode is behind a password. Only a salted SHA-256 hash is stored here, never the
+    // password. This is front-end only: it hides the tools from players, it is not real security.
+    const DEV_PASSWORD_HASH = '6bd57cd1e5cc32a2a70ab07f683d37c414b5fdcdce07bc209c5f4c70f58449ed';
+    const DEV_PASSWORD_SALT = 'dawn-cube-dev:';
+    function sha256Hex(text) {
+        const bytes = Array.from(new TextEncoder().encode(text));
+        const K = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ];
+        const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const bitLen = bytes.length * 8;
+        bytes.push(0x80);
+        while (bytes.length % 64 !== 56) bytes.push(0);
+        for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 0xff);
+        const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+        for (let off = 0; off < bytes.length; off += 64) {
+            const w = new Array(64);
+            for (let i = 0; i < 16; i++) {
+                w[i] = ((bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3]) | 0;
+            }
+            for (let i = 16; i < 64; i++) {
+                const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+                const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+            }
+            let [a, b, c, d, e, f, g, h] = H;
+            for (let i = 0; i < 64; i++) {
+                const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+                const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+            }
+            H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+            H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+        }
+        return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
     const settingsResetTutorialsBtn = document.getElementById('settings-reset-tutorials-btn');
     const settingsClearProgressBtn = document.getElementById('settings-clear-progress-btn');
     const settingsLangBtns = document.querySelectorAll('[data-settings-lang]');
@@ -205,8 +250,8 @@ document.addEventListener('DOMContentLoaded', () => {
         precision: Math.max(0, Math.min(2, Number(localStorage.getItem('dawnCubeTimerPrecision') || 1))),
         lowPowerMode: localStorage.getItem('dawnCubeLowPowerMode') === 'true',
         threatPreviewEnabled: localStorage.getItem('dawnCubeThreatPreviewEnabled') !== 'false',
-        // Playtest build: dev mode (unlock all levels) is never available.
-        devMode: !window.DAWN_CUBE_PLAYTEST && localStorage.getItem('dimensionHackDevMode') === 'true',
+        // Dev mode always starts locked; it needs the password every visit and is never saved.
+        devMode: false,
         playerMoveMs: Math.max(360, Math.min(900, Number(localStorage.getItem('dawnCubePlayerMoveMs') || 600))),
         enemySpeedScale: Math.max(0.5, Math.min(1.8, Number(localStorage.getItem('dawnCubeEnemySpeedScale') || 1))),
         keybinds: {
@@ -1736,7 +1781,7 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('dawnCubeTimerPrecision', String(settingsState.precision));
         localStorage.setItem('dawnCubeLowPowerMode', String(settingsState.lowPowerMode));
         localStorage.setItem('dawnCubeThreatPreviewEnabled', String(settingsState.threatPreviewEnabled));
-        localStorage.setItem('dimensionHackDevMode', String(settingsState.devMode));
+        localStorage.removeItem('dimensionHackDevMode');
         localStorage.setItem('dawnCubePlayerMoveMs', String(settingsState.playerMoveMs));
         localStorage.setItem('dawnCubeEnemySpeedScale', String(settingsState.enemySpeedScale));
         localStorage.setItem('dawnCubeKeybinds', JSON.stringify(settingsState.keybinds));
@@ -1801,7 +1846,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (settingsDevModeBtn) {
             settingsDevModeBtn.classList.toggle('active', settingsState.devMode);
             settingsDevModeBtn.setAttribute('aria-pressed', String(settingsState.devMode));
+            settingsDevModeBtn.textContent = settingsState.devMode
+                ? (window.t?.('settings.devLock') || '退出开发者模式')
+                : (window.t?.('settings.devEnter') || '进入开发者模式');
         }
+        if (settingsState.devMode) settingsDevGate?.classList.add('is-hidden');
+        document.getElementById('settings-gemini-card')?.classList.toggle('is-hidden', !settingsState.devMode);
         settingsDevTuning?.classList.toggle('is-hidden', !settingsState.devMode);
         if (settingsPlayerSpeed) settingsPlayerSpeed.value = String(settingsState.playerMoveMs);
         if (settingsEnemySpeed) settingsEnemySpeed.value = String(Math.round(settingsState.enemySpeedScale * 100));
@@ -2754,8 +2804,8 @@ document.addEventListener('DOMContentLoaded', () => {
             : (window.t?.('settings.threatPreviewOffNote') || '敌人预判光圈已关闭');
         feel.note(note, settingsState.threatPreviewEnabled ? 'good' : 'info');
     });
-    settingsDevModeBtn?.addEventListener('click', () => {
-        settingsState.devMode = !settingsState.devMode;
+    function setDevMode(on) {
+        settingsState.devMode = on;
         persistSettings();
         renderSettingsPanel();
         renderLevelCards();
@@ -2766,6 +2816,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 : (window.t?.('settings.devOffNote') || '开发者模式已关闭'),
             settingsState.devMode ? 'good' : 'info'
         );
+    }
+    settingsDevModeBtn?.addEventListener('click', () => {
+        if (settingsState.devMode) {
+            setDevMode(false);
+            return;
+        }
+        settingsDevGate?.classList.toggle('is-hidden');
+        if (settingsDevPassword) {
+            settingsDevPassword.value = '';
+            settingsDevPassword.focus();
+        }
+    });
+    function submitDevPassword() {
+        const attempt = settingsDevPassword?.value || '';
+        if (settingsDevPassword) settingsDevPassword.value = '';
+        if (sha256Hex(DEV_PASSWORD_SALT + attempt) === DEV_PASSWORD_HASH) {
+            setDevMode(true);
+        } else {
+            feel.note(window.t?.('settings.devWrongNote') || '密码不对', 'warn');
+        }
+    }
+    settingsDevPasswordBtn?.addEventListener('click', submitDevPassword);
+    settingsDevPassword?.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Enter') submitDevPassword();
     });
     settingsResetTutorialsBtn?.addEventListener('click', () => {
         const tutorialKeys = [];
@@ -3902,7 +3977,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // A+B Comms free chat input initialization
     const initGeminiChat = () => {
-        const apiKey = window.DAWN_CUBE_PLAYTEST ? '' : (localStorage.getItem('GEMINI_API_KEY') || window.GEMINI_API_KEY);
+        // The key is typed by the player (dev mode only) and stays in this browser's localStorage.
+        const apiKey = localStorage.getItem('GEMINI_API_KEY') || '';
         const chatContainer = document.getElementById('comms-chat-input-container');
         const chatInput = document.getElementById('comms-chat-input');
         const sendBtn = document.getElementById('btn-send-chat');
@@ -3932,7 +4008,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const settingsGeminiCard = document.getElementById('settings-gemini-card');
-        settingsGeminiCard?.classList.toggle('is-hidden', !FREE_CHAT_ENABLED || !!window.DAWN_CUBE_PLAYTEST);
+        settingsGeminiCard?.classList.toggle('is-hidden', !settingsState.devMode);
 
         // Trust/free chat are parked for the current prototype pass. Keep code paths intact.
         if (dawnChatFreeInputContainer) {

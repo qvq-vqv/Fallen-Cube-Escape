@@ -325,6 +325,11 @@
             'settings.threatPreviewOff': '隐藏光圈',
             'settings.devMode': '开发者模式',
             'settings.devUnlock': '解锁所有关卡',
+            'settings.devEnter': '进入开发者模式',
+            'settings.devLock': '退出开发者模式',
+            'settings.devPasswordPlaceholder': '输入密码',
+            'settings.devPasswordOk': '确定',
+            'settings.devWrongNote': '密码不对',
             'settings.resetTutorials': '重置教学',
             'settings.resetTutorialsBtn': '恢复所有教学提示',
             'settings.close': '关闭设置',
@@ -823,6 +828,11 @@
             'settings.threatPreviewOff': 'Hide rings',
             'settings.devMode': 'Dev Mode',
             'settings.devUnlock': 'Unlock All Levels',
+            'settings.devEnter': 'Enter Dev Mode',
+            'settings.devLock': 'Exit Dev Mode',
+            'settings.devPasswordPlaceholder': 'Password',
+            'settings.devPasswordOk': 'OK',
+            'settings.devWrongNote': 'Wrong password',
             'settings.resetTutorials': 'Reset Tutorials',
             'settings.resetTutorialsBtn': 'Restore all tutorial prompts',
             'settings.close': 'Close Settings',
@@ -1003,11 +1013,10 @@
     }
 
     window.I18N = dictionaries;
-    // Playtest build (2026-12-21): English by default, no dev tools. Players can still switch
-    // language with the 中 / EN button on the first screen; their choice is remembered.
-    window.DAWN_CUBE_PLAYTEST = true;
+    // New players start in English. Anyone who already picked a language keeps it, and the
+    // 中 / EN button on the first screen still switches (the choice is remembered).
     const storedLang = localStorage.getItem('dawnCubeLang');
-    window.currentLang = storedLang ? normalizeLang(storedLang) : (window.DAWN_CUBE_PLAYTEST ? 'en' : 'zh');
+    window.currentLang = storedLang ? normalizeLang(storedLang) : 'en';
 
     window.t = function t(key, fallback) {
         return dictionaries[window.currentLang]?.[key] || dictionaries.zh[key] || fallback || key;

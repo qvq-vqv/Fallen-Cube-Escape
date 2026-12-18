@@ -547,7 +547,11 @@
 
                 <article class="settings-card">
                     <span class="settings-label" data-i18n="settings.devMode">开发者模式</span>
-                    <button id="settings-devmode-btn" class="settings-toggle danger" type="button" aria-pressed="false" data-i18n="settings.devUnlock">解锁所有关卡</button>
+                    <button id="settings-devmode-btn" class="settings-toggle danger" type="button" aria-pressed="false" data-i18n="settings.devEnter">进入开发者模式</button>
+                    <div id="settings-dev-gate" class="is-hidden" style="display: flex; gap: 8px; width: 100%;">
+                        <input id="settings-dev-password" type="password" autocomplete="off" placeholder="输入密码" data-i18n-placeholder="settings.devPasswordPlaceholder" style="flex: 1; padding: 6px 10px; background: rgba(0, 10, 20, 0.6); border: 1px solid rgba(0, 240, 255, 0.3); color: #fff; border-radius: 4px;">
+                        <button id="settings-dev-password-btn" class="settings-toggle" type="button" data-i18n="settings.devPasswordOk">确定</button>
+                    </div>
                 </article>
 
                 <article id="settings-gemini-card" class="settings-card is-hidden">
