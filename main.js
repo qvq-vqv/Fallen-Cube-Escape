@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const settingsLowPowerBtn = document.getElementById('settings-low-power-btn');
     const settingsThreatPreviewBtn = document.getElementById('settings-threat-preview-btn');
     const settingsDevModeBtn = document.getElementById('settings-devmode-btn');
+    // Playtest build: hide the Dev Mode / Unlock All Levels card entirely.
+    if (window.DAWN_CUBE_PLAYTEST) settingsDevModeBtn?.closest('.settings-card')?.classList.add('is-hidden');
     const settingsResetTutorialsBtn = document.getElementById('settings-reset-tutorials-btn');
     const settingsClearProgressBtn = document.getElementById('settings-clear-progress-btn');
     const settingsLangBtns = document.querySelectorAll('[data-settings-lang]');
@@ -203,7 +205,8 @@ document.addEventListener('DOMContentLoaded', () => {
         precision: Math.max(0, Math.min(2, Number(localStorage.getItem('dawnCubeTimerPrecision') || 1))),
         lowPowerMode: localStorage.getItem('dawnCubeLowPowerMode') === 'true',
         threatPreviewEnabled: localStorage.getItem('dawnCubeThreatPreviewEnabled') !== 'false',
-        devMode: localStorage.getItem('dimensionHackDevMode') === 'true',
+        // Playtest build: dev mode (unlock all levels) is never available.
+        devMode: !window.DAWN_CUBE_PLAYTEST && localStorage.getItem('dimensionHackDevMode') === 'true',
         playerMoveMs: Math.max(360, Math.min(900, Number(localStorage.getItem('dawnCubePlayerMoveMs') || 600))),
         enemySpeedScale: Math.max(0.5, Math.min(1.8, Number(localStorage.getItem('dawnCubeEnemySpeedScale') || 1))),
         keybinds: {
@@ -3899,7 +3902,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // A+B Comms free chat input initialization
     const initGeminiChat = () => {
-        const apiKey = localStorage.getItem('GEMINI_API_KEY') || window.GEMINI_API_KEY;
+        const apiKey = window.DAWN_CUBE_PLAYTEST ? '' : (localStorage.getItem('GEMINI_API_KEY') || window.GEMINI_API_KEY);
         const chatContainer = document.getElementById('comms-chat-input-container');
         const chatInput = document.getElementById('comms-chat-input');
         const sendBtn = document.getElementById('btn-send-chat');
@@ -3929,7 +3932,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const settingsGeminiCard = document.getElementById('settings-gemini-card');
-        settingsGeminiCard?.classList.toggle('is-hidden', !FREE_CHAT_ENABLED);
+        settingsGeminiCard?.classList.toggle('is-hidden', !FREE_CHAT_ENABLED || !!window.DAWN_CUBE_PLAYTEST);
 
         // Trust/free chat are parked for the current prototype pass. Keep code paths intact.
         if (dawnChatFreeInputContainer) {

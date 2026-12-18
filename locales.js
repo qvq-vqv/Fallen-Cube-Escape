@@ -1003,7 +1003,11 @@
     }
 
     window.I18N = dictionaries;
-    window.currentLang = normalizeLang(localStorage.getItem('dawnCubeLang'));
+    // Playtest build (2026-12-21): English by default, no dev tools. Players can still switch
+    // language with the 中 / EN button on the first screen; their choice is remembered.
+    window.DAWN_CUBE_PLAYTEST = true;
+    const storedLang = localStorage.getItem('dawnCubeLang');
+    window.currentLang = storedLang ? normalizeLang(storedLang) : (window.DAWN_CUBE_PLAYTEST ? 'en' : 'zh');
 
     window.t = function t(key, fallback) {
         return dictionaries[window.currentLang]?.[key] || dictionaries.zh[key] || fallback || key;
