@@ -25,6 +25,9 @@ for (const file of runtimeFiles) {
   fs.copyFileSync(path.join(rootDir, file), path.join(outDir, file));
 }
 
+// Self-hosted three.js r128 + addons (index.html loads them from vendor/).
+fs.cpSync(path.join(rootDir, 'vendor'), path.join(outDir, 'vendor'), { recursive: true });
+
 // Cache-busting: replace each asset's ?v=... with a hash of its current contents, so a
 // changed file always gets a new URL and browsers never mix stale and fresh scripts.
 const contentHashes = {};
