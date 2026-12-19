@@ -777,6 +777,36 @@ body {
     opacity: 1;
 }
 
+/* Link back to the Mornight site: an <a> that looks like the other meta buttons. */
+a.landing-meta-link {
+    text-decoration: none;
+}
+
+.landing-meta-link:hover,
+.landing-meta-link:focus-visible {
+    min-width: 11.5rem;
+}
+
+.landing-meta-link:hover span:last-child,
+.landing-meta-link:focus-visible span:last-child {
+    max-width: 10rem;
+}
+
+.credits-link {
+    display: inline-block;
+    margin-top: 0.9rem;
+    color: rgba(0, 240, 255, 0.85);
+    font-family: var(--font-ui);
+    font-size: 0.85rem;
+    text-decoration: none;
+}
+
+.credits-link:hover,
+.credits-link:focus-visible {
+    color: #fff;
+    text-decoration: underline;
+}
+
 .settings-overlay {
     position: fixed;
     inset: 0;
