@@ -415,4 +415,17 @@
         rotationEnabled: true,
         ...level
     }));
+
+    // Playtest door: on localhost and on Vercel previews, opening the game with ?act=2 starts at L13
+    // without clearing Act 1 first. The live site and itch ignore it, and existing saves are left alone.
+    const host = typeof location === 'undefined' ? '' : location.hostname;
+    const isPreview = /^(localhost|127\.0\.0\.1)$/.test(host) || /^dawn-cube-escape-.+\.vercel\.app$/.test(host);
+    if (isPreview && new URLSearchParams(location.search).get('act') === '2') {
+        ['', ':hard'].forEach(setting => {
+            if (localStorage.getItem(`dimensionHackActTwoUnlocked${setting}`)) return;
+            localStorage.setItem(`dimensionHackActTwoUnlocked${setting}`, 'true');
+            localStorage.setItem(`dimensionHackUnlockedActs${setting}`, '[1,2]');
+            localStorage.setItem(`dimensionHackCompletedLevels${setting}`, JSON.stringify([...Array(12).keys()]));
+        });
+    }
 })();
