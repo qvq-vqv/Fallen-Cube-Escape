@@ -294,6 +294,10 @@ document.addEventListener('DOMContentLoaded', () => {
         safeParseArray(progressKey('dimensionHackUnlockedActs')).filter(Number.isFinite).forEach(act => unlockedActs.add(act));
         if (localStorage.getItem(progressKey('dimensionHackActTwoUnlocked')) === 'true') unlockedActs.add(2);
         safeParseArray(progressKey('dimensionHackCompletedLevels')).filter(Number.isFinite).forEach(index => completedLevels.add(index));
+        // L01-L03 are the same on both settings, so clearing them on easy counts on hard too.
+        if (settingsState.difficulty === 'hard') {
+            safeParseArray('dimensionHackCompletedLevels').filter(index => index >= 0 && index < 3).forEach(index => completedLevels.add(index));
+        }
     }
     loadProgress();
     const unreadCounts = { comms: 0, tasks: 0, archive: 0 };
@@ -1699,19 +1703,19 @@ document.addEventListener('DOMContentLoaded', () => {
         persistSettings();
         game.setDifficulty(difficulty);
         loadProgress();
-        if (isGameActive) {
-            selectedLevelIndex = game.currentLevelIndex;
-            closeSettings();
-            toggleEscConsole(false);
-            startSelectedLevel();
-        } else {
-            selectContinueLevel();
-        }
+        selectContinueLevel();
         renderLevelCards();
         renderLevelBrief();
         renderLandingOptions();
         renderSettingsPanel();
         audio.play('uiConfirm');
+        if (isGameActive) {
+            // Last, because the level list would swap out a level this setting has not reached yet.
+            selectedLevelIndex = game.currentLevelIndex;
+            closeSettings();
+            toggleEscConsole(false);
+            startSelectedLevel();
+        }
     }
 
     // Skips every guide and hint card. Dawn's first meeting with the chaser in L03 is story, so it stays.
