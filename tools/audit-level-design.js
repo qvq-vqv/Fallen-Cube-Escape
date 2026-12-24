@@ -7,6 +7,7 @@ const vm = require('vm');
 const root = path.resolve(__dirname, '..');
 const context = { window: {}, console };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root, 'levels-act2.js'), 'utf8'), context, { filename: 'levels-act2.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'levels.js'), 'utf8'), context, { filename: 'levels.js' });
 
 const levels = context.window.createLevelBook();

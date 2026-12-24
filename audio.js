@@ -461,6 +461,17 @@ class AudioFeedback {
                     this.voice('sine', 1500 + ((k * 739) % 1900), at, 0.16, 0.05 * (1 - k / 11), { pan: ((k % 3) - 1) * 0.4 });
                 }
                 break;
+            case 'vineCut':
+                // a snip, then the dry plant falls apart
+                this.hiss(t, 0.05, 0.34, 5200, 2600, { q: 1.2 });
+                this.voice('triangle', 320, t, 0.09, 0.16, { sweep: 140 });
+                for (let k = 0; k < Math.min(8, detail.count || 4); k++) this.hiss(t + 0.08 + k * 0.05, 0.05, 0.09, 3200 - k * 180, 1400, { q: 2.4 });
+                break;
+            case 'vineGrow':
+                // a soft creak: something moved while you were busy
+                this.voice('sine', 104, t, 0.3, 0.11, { sweep: 156, attack: 0.08, lowpass: 700 });
+                this.hiss(t + 0.04, 0.2, 0.05, 700, 1500, { q: 3, attack: 0.06 });
+                break;
             case 'commsTick':
                 this.tone(1250, 0.018, 'sine', t, 0.012, 0.003);
                 break;

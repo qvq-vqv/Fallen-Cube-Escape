@@ -37,6 +37,8 @@ class GameEngine {
         this.vineSources = new Set();
         this.vineCells = new Set();
         this.immuneToVineCells = new Set();
+        this.hardVineCells = new Set();
+        this.vineGrowEvery = 2;
         this.vineStepCounter = 0;
         this.patchCharges = 0;
         this.beaconCharges = 0;
@@ -208,6 +210,8 @@ class GameEngine {
         this.vineSources = new Set();
         this.vineCells = new Set();
         this.immuneToVineCells = new Set();
+        this.hardVineCells = new Set();
+        this.vineGrowEvery = 2;
         this.vineStepCounter = 0;
         this.patchCharges = 0;
         this.beaconCharges = 0;
@@ -524,9 +528,14 @@ class GameEngine {
         this.vineSources = new Set(this.normalizeCellList(this.currentLevel?.vineSources || []));
         this.vineCells = new Set([
             ...this.normalizeCellList(this.currentLevel?.vineCells || []),
+            ...this.normalizeCellList(this.currentLevel?.hardVines || []),
             ...this.vineSources
         ]);
         this.immuneToVineCells = new Set(this.normalizeCellList(this.currentLevel?.immuneToVine || []));
+        // Hardened vines block everyone; young vines block Dawn only.
+        this.hardVineCells = new Set(this.normalizeCellList(this.currentLevel?.hardVines || []));
+        // Beats between two growth rings. 0 = this level's vines never grow.
+        this.vineGrowEvery = Number(this.currentLevel?.vineGrowEvery ?? 2);
         this.vineStepCounter = 0;
         this.patchCharges = Number(this.currentLevel?.patchCharges || 0);
         this.beaconCharges = Number(this.currentLevel?.beaconCharges || 0);
@@ -641,6 +650,7 @@ class GameEngine {
         if (cellId === null || cellId === undefined || !this.cells[cellId]) return false;
         if (this.isVoidCell(cellId)) return false;
         if (this.isActivePatchCell(cellId)) return false;
+        if (this.hardVineCells.has(cellId)) return false;
         return true;
     }
 
@@ -744,7 +754,8 @@ class GameEngine {
         additions.forEach(cellId => this.vineCells.add(cellId));
         if (additions.size > 0) {
             this.recordEvent('vineSpread', { cells: [...additions] });
-            this.showFeel(this.formatText('note.vineSpread', '数据藤蔓扩散 {count} 格', { count: additions.size }), 'warn');
+            this.playFeel('vineGrow');
+            this.showFeel(this.formatText('note.vineSpread', '藤长了 {count} 格', { count: additions.size }), 'warn');
         }
         return additions.size;
     }
@@ -771,27 +782,89 @@ class GameEngine {
         this.vineCells.forEach(cellId => {
             if (!visited.has(cellId)) removed.push(cellId);
         });
-        removed.forEach(cellId => this.vineCells.delete(cellId));
+        if (removed.length > 0 && typeof window !== 'undefined') window.renderEngine?.witherVines?.(removed);
+        removed.forEach(cellId => {
+            this.vineCells.delete(cellId);
+            this.hardVineCells.delete(cellId);
+        });
         if (removed.length > 0) {
             this.recordEvent('vinePruned', { cells: removed });
-            this.showFeel(this.formatText('note.vineCut', '剪断数据藤蔓 {count} 格', { count: removed.length }), 'good');
+            this.playFeel('vineCut', { count: removed.length });
+            this.showFeel(this.formatText('note.vineCut', '枯了 {count} 格', { count: removed.length }), 'good');
         }
         return removed.length;
     }
 
+    // Cells still reachable from a root, walking through `vines` only (flood fill / BFS).
+    getRootedVines(vines = this.vineCells, sources = this.vineSources) {
+        const alive = new Set([...sources].filter(id => vines.has(id)));
+        const queue = [...alive];
+        for (let head = 0; head < queue.length; head++) {
+            this.getVineNeighbors(queue[head]).forEach(next => {
+                if (alive.has(next) || !vines.has(next)) return;
+                alive.add(next);
+                queue.push(next);
+            });
+        }
+        return alive;
+    }
+
+    // Preview: which vines die if this layer turns? Returned as cells BEFORE the turn.
+    previewVineCut(axis, layerIdx, direction = 'CW') {
+        const perm = this.rotationPermutations?.[axis]?.[layerIdx]?.[direction];
+        if (!perm || this.vineCells.size === 0) return new Set();
+        const moved = new Set([...this.vineCells].map(id => perm[id]));
+        const sources = new Set([...this.vineSources].map(id => perm[id]));
+        const alive = this.getRootedVines(moved, sources);
+        return new Set([...this.vineCells].filter(id => !alive.has(perm[id])));
+    }
+
+    // Preview: cells the vines will take on their next growth beat.
+    previewVineGrowth() {
+        const next = new Set();
+        if (this.vineGrowEvery <= 0) return next;
+        this.vineCells.forEach(id => this.getVineNeighbors(id).forEach(n => {
+            if (!this.vineCells.has(n) && this.canVineOccupy(n)) next.add(n);
+        }));
+        return next;
+    }
+
+    getVineBeatsLeft() {
+        if (this.vineGrowEvery <= 0 || this.vineCells.size === 0) return null;
+        return this.vineGrowEvery - this.vineStepCounter;
+    }
+
+    // Turns of the cube left on levels that ration them (`turnLimit`); null = as many as you like.
+    getTurnsLeft() {
+        const limit = this.currentLevel?.turnLimit;
+        return Number.isFinite(limit) ? Math.max(0, limit - this.rotationsUsed) : null;
+    }
+
+    // One line for the corner card: beats until the vines grow, turns left. Empty when neither applies.
+    getPressureText() {
+        const parts = [];
+        const beats = this.getVineBeatsLeft();
+        if (beats !== null) parts.push(this.formatText('status.vineBeats', '再动 {count} 次，藤长一圈', { count: beats }));
+        const turns = this.getTurnsLeft();
+        if (turns !== null) parts.push(this.formatText('status.turnsLeft', '还能拧 {count} 次', { count: turns }));
+        return parts.join(' · ');
+    }
+
     advanceVinesAfterPlayerAction(reason = 'action') {
         if (!this.vineCells || this.vineCells.size === 0) return { spread: 0, pruned: 0 };
+        if (this.vineGrowEvery <= 0) return { spread: 0, pruned: 0 };
         this.vineStepCounter += 1;
         let spread = 0;
         let pruned = 0;
-        if (this.vineStepCounter >= 2) {
+        if (this.vineStepCounter >= this.vineGrowEvery) {
             this.vineStepCounter = 0;
             spread = this.spreadVines();
             pruned = this.pruneDisconnectedVines();
         }
-        if ((spread > 0 || pruned > 0) && window.renderEngine) {
-            window.renderEngine.spawnEntities3D();
-            this.drawMinimap();
+        if (window.renderEngine) {
+            // Vines only: rebuilding every entity here would cut Dawn's walk animation short.
+            window.renderEngine.refreshVines();
+            if (spread > 0 || pruned > 0) this.drawMinimap();
         }
         this.recordEvent('vineTick', { reason, counter: this.vineStepCounter, spread, pruned });
         return { spread, pruned };
@@ -920,6 +993,7 @@ class GameEngine {
             vineSources: [...this.vineSources],
             vineCells: [...this.vineCells],
             immuneToVineCells: [...this.immuneToVineCells],
+            hardVineCells: [...this.hardVineCells],
             vineStepCounter: this.vineStepCounter,
             patchCharges: this.patchCharges,
             beaconCharges: this.beaconCharges,
@@ -950,10 +1024,16 @@ class GameEngine {
         this.updateActionButtons();
     }
 
+    // Step-based levels: one player action, then every enemy takes its step.
+    // Act 1 always plays this way; later levels opt in with `stepBased: true`.
+    isStepBased() {
+        return this.currentLevelIndex < 12 || Boolean(this.currentLevel?.stepBased);
+    }
+
     // Act 1 (L01-L12) is step-based: one player action, then one enemy step.
     // There, undo goes back exactly one action instead of 3 seconds.
     isActOneStepUndo() {
-        return this.realtimeMode && this.currentLevelIndex < 12;
+        return this.realtimeMode && this.isStepBased();
     }
 
     canUndo() {
@@ -1033,6 +1113,7 @@ class GameEngine {
         this.vineSources = new Set(snapshot.vineSources || []);
         this.vineCells = new Set(snapshot.vineCells || []);
         this.immuneToVineCells = new Set(snapshot.immuneToVineCells || []);
+        this.hardVineCells = new Set(snapshot.hardVineCells || []);
         this.vineStepCounter = snapshot.vineStepCounter ?? 0;
         this.patchCharges = snapshot.patchCharges ?? 0;
         this.beaconCharges = snapshot.beaconCharges ?? 0;
@@ -1117,23 +1198,26 @@ class GameEngine {
             return;
         }
         if (this.realtimeMode) {
-            if (this.currentLevelIndex < 12 && (this.enemyTurnInProgress || this.l03CutsceneActive)) {
+            if (this.isStepBased() && (this.enemyTurnInProgress || this.l03CutsceneActive)) {
                 this.playFeel('invalid');
                 this.showFeel(this.t('note.waitEnemies', '等它们走完这一步'), 'warn');
                 return;
             }
-            if (this.currentLevelIndex < 12) this.pushHistory('wait');
+            if (this.isStepBased()) this.pushHistory('wait');
             this.recordEvent('wait', { cooldown: this.playerCooldownRemaining });
             // F2: a realtime wait is an action too.
             this.turn += 1;
             this.playerCooldownRemaining = Math.max(this.playerCooldownRemaining, this.playerMoveCooldownMs * 0.45);
             this.bufferedMoveCell = null;
             this.playFeel('routeTick');
-            this.showFeel(this.currentLevelIndex < 12
+            this.showFeel(this.isStepBased()
                 ? this.t('note.waitStep', '原地等一步。')
                 : this.t('note.waitRealtime', '原地稳住半拍'), 'info');
             // Act 1: waiting lets enemies take their one step, like a move does.
-            if (this.currentLevelIndex < 12) this.scheduleActOneEnemyStep();
+            if (this.isStepBased()) {
+                this.advanceVinesAfterPlayerAction('wait');
+                this.scheduleActOneEnemyStep();
+            }
             this.updateUI();
             return;
         }
@@ -1492,7 +1576,7 @@ class GameEngine {
         }
         if (typeof window !== 'undefined' && window.renderEngine?.interactionMode === 'twist') return 0.2;
         const level = this.currentLevel;
-        if (this.bulletTimeActive && (level?.act >= 2 || this.currentLevelIndex >= 12)) return 0.2;
+        if (this.bulletTimeActive && !this.isStepBased() && (level?.act >= 2 || this.currentLevelIndex >= 12)) return 0.2;
         return 1;
     }
 
@@ -1552,7 +1636,7 @@ class GameEngine {
         if (!this.isWalkableForPlayer(targetId)) {
             this.playFeel('invalid');
             const reason = this.vineCells.has(targetId)
-                ? this.t('note.vineBlocked', '数据藤蔓挡住了 Dawn')
+                ? this.t('note.vineBlocked', '藤挡住了 Dawn')
                 : (this.isVoidCell(targetId) ? this.getVoidBlockedNote() : this.t('note.cannotLand', '这格不能落脚'));
             this.showFeel(reason, 'warn');
             return false;
@@ -1593,7 +1677,7 @@ class GameEngine {
                     this.showFeel(this.t('note.dawnRefused', 'Dawn 害怕危险，拒绝前进！ 信任度-8'), 'warn', true);
                 }
 
-                if (this.currentLevelIndex < 12) {
+                if (this.isStepBased()) {
                     this.scheduleActOneEnemyStep();
                 } else {
                     this.checkCollisions();
@@ -1609,7 +1693,7 @@ class GameEngine {
             this.bufferedMoveCell = null;
             return true;
         }
-        if (this.currentLevelIndex >= 12 && this.playerCooldownRemaining > 0) {
+        if (!this.isStepBased() && this.playerCooldownRemaining > 0) {
             this.bufferedMoveCell = targetId;
             this.playFeel('routeTick');
             this.showFeel(this.t('note.bufferedMove', '已预输入下一步'), 'info');
@@ -1640,7 +1724,7 @@ class GameEngine {
         this.tutorialInputDismissed = true;
         this.playerLastPos = fromCell;
         this.playerPos = targetId;
-        const isActOneBeat = this.currentLevelIndex < 12;
+        const isActOneBeat = this.isStepBased();
         const moveDurationMs = isActOneBeat ? 360 : this.playerMoveCooldownMs;
         this.playerCooldownRemaining = isActOneBeat ? 0 : this.playerMoveCooldownMs;
         this.realtimeEdges.player = {
@@ -1833,7 +1917,7 @@ class GameEngine {
 
     tickRealtimeAI(deltaMs) {
         this.primeRealtimeClocks();
-        if (this.currentLevelIndex < 12) {
+        if (this.isStepBased()) {
             // Under first 12 levels, AIs only move when the player moves.
             this.ais.forEach(ai => {
                 const clock = this.realtimeAIClocks[ai.id];
@@ -1874,7 +1958,7 @@ class GameEngine {
             from: fromCell,
             to: nextCell,
             stepIndex,
-            stepBudget: this.currentLevelIndex < 12 ? this.getActOneStepCount(ai) : 1,
+            stepBudget: this.isStepBased() ? this.getActOneStepCount(ai) : 1,
             distanceBefore: this.distanceBetween(fromCell, this.playerPos),
             distanceAfter: this.distanceBetween(nextCell, this.playerPos),
             target: this.getAIPreviewTarget({ ...ai })
@@ -2000,7 +2084,7 @@ class GameEngine {
         if (!this.isWalkableForPlayer(targetId)) {
             this.playFeel('invalid');
             const reason = this.vineCells.has(targetId)
-                ? this.t('note.vineBlocked', '数据藤蔓挡住了 Dawn')
+                ? this.t('note.vineBlocked', '藤挡住了 Dawn')
                 : (this.isVoidCell(targetId) ? this.getVoidBlockedNote() : this.t('note.cannotWalk', '这个格子不能走'));
             this.showFeel(reason, 'warn');
             return;
@@ -2248,6 +2332,11 @@ class GameEngine {
             this.showFeel(this.t('note.rotationMissing', '本关禁用旋转'), 'warn', true);
             return;
         }
+        if (this.getTurnsLeft() === 0) {
+            this.playFeel('invalid');
+            this.showFeel(this.t('note.turnsSpent', '拧的次数用完了。可以撤销，或者重来。'), 'warn', true);
+            return;
+        }
         if (!this.realtimeMode && this.playerAP < 1) {
             this.playFeel('invalid');
             this.showFeel(this.t('note.rotationLocked', '现在还不能拧层'), 'warn', true);
@@ -2276,6 +2365,7 @@ class GameEngine {
             exitBefore: this.exitPos,
             trackerBefore: this.trackerCell
         });
+        const rotateEvent = this.eventLog[this.eventLog.length - 1];
         if (!this.realtimeMode) this.playerAP -= 1;
         this.rotationsUsed += 1;
         this.plannedPath = [];
@@ -2299,8 +2389,7 @@ class GameEngine {
             if (this.realtimeMode) this.turn += 1;
             this.applyPermutation(perm);
             const prunedByRotation = this.pruneDisconnectedVines();
-            const rotateEvent = this.eventLog[this.eventLog.length - 1];
-            if (rotateEvent && rotateEvent.type === 'rotate') {
+            if (rotateEvent?.type === 'rotate') {
                 rotateEvent.playerAfter = this.playerPos;
                 rotateEvent.keyAfter = this.keyPos;
                 rotateEvent.exitAfter = this.exitPos;
@@ -2320,7 +2409,7 @@ class GameEngine {
                 this.setRealtimePaused(false);
             }
 
-            if (this.realtimeMode && this.currentLevelIndex < 12 && this.gameState === 'playing') {
+            if (this.realtimeMode && this.isStepBased() && this.gameState === 'playing') {
                 this.scheduleActOneEnemyStep();
             }
 
@@ -2330,7 +2419,9 @@ class GameEngine {
 
             if (this.tutorialActive) {
                 const step = this.activeTutorialSteps[this.currentTutorialStepIndex];
-                if (step && step.type === 'twist') {
+                if (step && step.type === 'twist' && step.needsCut && prunedByRotation === 0) {
+                    this.showFeel(this.t('note.vineHeld', '还连着。找一层夹在根和钥匙中间的。'), 'warn');
+                } else if (step && step.type === 'twist') {
                     this.currentTutorialStepIndex++;
                     if (typeof window !== 'undefined' && window.updateTutorialUI) {
                         window.updateTutorialUI();
@@ -2382,6 +2473,7 @@ class GameEngine {
         this.vineSources = new Set([...this.vineSources].map(cellId => perm[cellId]));
         this.vineCells = new Set([...this.vineCells].map(cellId => perm[cellId]));
         this.immuneToVineCells = new Set([...this.immuneToVineCells].map(cellId => perm[cellId]));
+        this.hardVineCells = new Set([...this.hardVineCells].map(cellId => perm[cellId]));
         if (this.beaconCell !== null && this.beaconCell !== undefined) {
             this.beaconCell = perm[this.beaconCell];
         }
@@ -2547,7 +2639,10 @@ class GameEngine {
                 return ai.pos;
             }
 
-            const lastEvent = this.eventLog[this.eventLog.length - 1];
+            // Vines log their own events after a turn, so skip those when asking what Dawn just did.
+            let lastIndex = this.eventLog.length - 1;
+            while (lastIndex >= 0 && this.eventLog[lastIndex].type.startsWith('vine')) lastIndex -= 1;
+            const lastEvent = this.eventLog[lastIndex];
             const keyMovedByRotation = lastEvent?.type === 'rotate' &&
                 lastEvent.keyBefore !== null &&
                 lastEvent.keyAfter !== null &&
@@ -2767,7 +2862,7 @@ class GameEngine {
                 points.push(this.formatText('failure.pointGuardianPressure', '钥匙拿到时，守钥者在 {cell}，离你 {distance} 格；拿钥匙后它每次能走 {budget} 格。', {
                     cell: this.describeCell(guardianInfo.pos),
                     distance: guardianInfo.distance,
-                    budget: (this.realtimeMode && this.currentLevelIndex < 12) ? this.getKeeperStepsWithKey() : guardianInfo.afterBudget
+                    budget: (this.realtimeMode && this.isStepBased()) ? this.getKeeperStepsWithKey() : guardianInfo.afterBudget
                 }));
             } else {
                 points.push(this.t('failure.pointGuardianRage', '钥匙一被拿走，守钥者就不再守着钥匙，转头追 Dawn。'));
@@ -2984,7 +3079,7 @@ class GameEngine {
         }
         if (victoryMessage) {
             victoryMessage.innerText = isActFinale
-                ? this.t('victory.actFinaleMessage', '门开了。坏消息：外面还有一个更大的立方体。')
+                ? this.textOf(this.currentLevel.finaleMessage) || this.t('victory.actFinaleMessage', '门开了。坏消息：外面还有一个更大的立方体。')
                 : this.t('victory.message', 'Dawn 出门了，暂时安全。');
         }
         document.getElementById('act-ending-comic')?.classList.toggle('is-hidden', !isActFinale);
@@ -3135,22 +3230,6 @@ class GameEngine {
             L12: [
                 { zh: '出口？', en: 'Exit?' },
                 { zh: '这次不拧不行。', en: 'You will have to twist this time.' }
-            ],
-            L13: [
-                { zh: '更大的外壳', en: 'A larger shell' },
-                { zh: '4x4 不是更远而已，它给道具和敌人更多绕法。', en: '4x4 is not just farther. It gives tools and enemies more ways around.' }
-            ],
-            L21: [
-                { zh: '临时补片', en: 'Temporary patch' },
-                { zh: '补片只能踩一次。走过后碎掉，也能帮你甩掉追击。', en: 'A patch can be crossed once. It breaks behind Dawn and can shake off pursuit.' }
-            ],
-            L23: [
-                { zh: '诱饵信标', en: 'Decoy beacon' },
-                { zh: '把敌人引向空格，换来一回合喘息。', en: 'Lure enemies to an empty tile to buy breathing room.' }
-            ],
-            L29: [
-                { zh: '补片不是桥梁皮肤', en: 'A patch is not a bridge skin' },
-                { zh: '没有补片就进不了孤岛；用了以后要立刻撤。', en: 'Use the patch to enter isolated ground, then leave immediately.' }
             ]
         };
         const fallback = [
@@ -3161,7 +3240,7 @@ class GameEngine {
             copies.L08[1] = { zh: '钥匙一到手，它一次走两格。', en: 'Once Dawn has the key, it moves two tiles at a time.' };
             copies.L09[1] = { zh: '两个追击者，一个守钥者。拿钥匙，进门。', en: 'Two chasers and a Keeper. Get the key, get out.' };
         }
-        const [title, body] = copies[levelId] || fallback;
+        const [title, body] = this.currentLevel?.helper || copies[levelId] || fallback;
         return {
             levelId,
             title: this.textOf(title),
@@ -3219,6 +3298,7 @@ class GameEngine {
             routeTip.innerText = this.getCurrentRouteTip();
         }
         this.updateTutorialHelper();
+        window.updateToolModeFeedback?.();
 
         const turnCountEl = document.getElementById('turn-count');
         const apDisplayEl = document.getElementById('ap-display');

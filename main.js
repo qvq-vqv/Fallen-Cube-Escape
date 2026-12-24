@@ -783,7 +783,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const firstPatchIndex = getFirstLevelIndex(item => item.patchCharges);
         const firstBeaconIndex = getFirstLevelIndex(item => item.beaconCharges);
         const firstBreakIndex = getFirstLevelIndex(item => item.breakCharges);
+        const firstVineIndex = getFirstLevelIndex(item => item.vineSources?.length);
+        const firstHardVineIndex = getFirstLevelIndex(item => item.hardVines?.length);
         const levelIndex = game.levels.indexOf(level);
+        if (level.vineSources?.length && levelIndex === firstVineIndex) newMechanics.push(window.t?.('mechanic.vine') || '藤');
+        if (level.hardVines?.length && levelIndex === firstHardVineIndex) newMechanics.push(window.t?.('mechanic.hardVine') || '老藤');
         if (level.rotationEnabled && levelIndex === firstRotationIndex) newMechanics.push(window.t?.('mechanic.rotation') || '空间折叠');
         if (level.bridges?.length && levelIndex === firstBridgeIndex) newMechanics.push(window.t?.('mechanic.bridge') || '传送裂缝');
         if (level.voids?.length && levelIndex === firstVoidIndex) newMechanics.push(window.t?.('mechanic.void') || '缺面');
@@ -1367,6 +1371,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 symbol: '×',
                 count: level.breakCharges,
                 label: formatText('mechanic.breakCount', '碎解次数 x{count}', { count: level.breakCharges })
+            }));
+        }
+
+        if (level.vineSources?.length) {
+            icons.push(makeMetaToken({
+                type: 'tool',
+                symbol: '藤',
+                count: level.vineSources.length,
+                label: level.vineGrowEvery
+                    ? formatText('mechanic.vineGrow', '藤 x{count}，每动 {beats} 次长一圈', { count: level.vineSources.length, beats: level.vineGrowEvery })
+                    : formatText('mechanic.vineCount', '藤 x{count}', { count: level.vineSources.length })
+            }));
+        }
+        if (level.turnLimit) {
+            icons.push(makeMetaToken({
+                type: 'tool',
+                symbol: '⟳',
+                count: level.turnLimit,
+                label: formatText('mechanic.turnLimit', '只能拧 {count} 次', { count: level.turnLimit })
             }));
         }
 
@@ -2032,7 +2055,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function canUseBulletTime() {
         const level = game.currentLevel;
-        return Boolean(isGameActive && game.realtimeMode && game.gameState === 'playing' && level && (level.act >= 2 || game.currentLevelIndex >= 12));
+        return Boolean(isGameActive && game.realtimeMode && game.gameState === 'playing' && level && !game.isStepBased() && (level.act >= 2 || game.currentLevelIndex >= 12));
     }
 
     function setBulletTimeActive(active) {
@@ -2330,6 +2353,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return meta[mode] || meta.route;
     }
 
+    window.updateToolModeFeedback = updateToolModeFeedback;
     function updateToolModeFeedback() {
         const mode = game.toolMode || 'route';
         const meta = getToolModeMeta(mode);
@@ -2337,7 +2361,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (toolModeIcon) toolModeIcon.textContent = meta.icon;
         if (toolModeTitle) toolModeTitle.textContent = meta.title;
-        if (toolModeDesc) toolModeDesc.textContent = meta.desc;
+        // In vine levels the countdown matters more than the reminder of how to walk.
+        if (toolModeDesc) toolModeDesc.textContent = (mode === 'route' && game.getPressureText?.()) || meta.desc;
         if (toolModeIndicator) {
             toolModeIndicator.dataset.mode = mode;
             toolModeIndicator.classList.toggle('is-tool-active', mode !== 'route');

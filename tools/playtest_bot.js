@@ -20,6 +20,7 @@ const context = {
 };
 context.window.dispatchEvent = () => {};
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root, 'levels-act2.js'), 'utf8'), context, { filename: 'levels-act2.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'levels.js'), 'utf8'), context, { filename: 'levels.js' });
 vm.runInContext(fs.readFileSync(path.join(root, 'game.js'), 'utf8'), context, { filename: 'game.js' });
 

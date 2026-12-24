@@ -126,11 +126,10 @@
         eventRotateActTwo: {
             title: { zh: '空间折叠', en: 'Spatial folding' },
             status: { zh: '空间折叠', en: 'Spatial folding' },
-            bubble: { zh: '哇啊！地表又开始转动了……', en: 'Whoa! The ground is turning again...' },
+            bubble: { zh: '又动了。这次好重。', en: 'It moved again. It is heavier here.' },
             lines: [
-                { zh: '这个大魔方拧起来的声音比刚才沉重好多……', en: 'This bigger cube sounds much heavier when it twists...' },
-                { zh: '就好像这个世界的主人发现我们在用旋转抄近路一样……', en: 'It feels like whoever owns this place noticed us using twists as shortcuts...' },
-                { zh: '它在学我们拧魔方的路数……我总感觉有什么更大的危险要来了，我们得学得比它更快才行……', en: 'It is learning our twisting routes. Something worse is coming. We have to learn faster than it does...' }
+                { zh: '这里动起来比之前沉，牙都跟着响。', en: 'It is heavier when it moves here. I can feel it in my teeth.' },
+                { zh: '断掉的那些藤，一下就干了，跟没活过一样。', en: 'The vines that came loose dried up at once, like they had never been alive.' }
             ],
             replies: [
                 {
@@ -143,7 +142,7 @@
                     face: K.worry,
                     aria: { zh: '担心回应', en: 'Worried reply' },
                     tone: 'warm',
-                    response: { zh: '是啊，这个 4x4 的魔方看起来很宽敞，但其实怪物能包抄我的路也更多了……', en: 'Yeah. This 4x4 cube looks wide, but it also gives monsters more ways to cut me off...' }
+                    response: { zh: '这里宽是宽，它能绕过来的路也多了。你多看一眼后面。', en: 'It is roomier here. For that thing too. Keep an eye behind me.' }
                 },
                 {
                     face: K.tease,
@@ -378,8 +377,8 @@
         // 2. 常规状态：只说感受、害怕、想回家，不替系统解释机制。
         else {
             if (levelIndex >= 12) {
-                pool.push(bi('外壳比刚才大。别让它显得比我们聪明。', 'This shell is bigger. Do not let it look smarter than us.'));
-                pool.push(bi('整个 4x4 的大方块转起来重力好奇怪，有点头晕。', 'This 4x4 cube makes gravity feel wrong when it turns.'));
+                pool.push(bi('有片叶子一直往我鞋上爬。我挪一下，它也挪一下。', 'There is a leaf climbing my shoe. I move, it moves.'));
+                pool.push(bi('你听，它们长的时候有声音。', 'Listen. They make a sound when they grow.'));
                 pool.push(bi('这里好宽。我一转头就找不到它了。', 'It is so wide here. I look away and lose track of it.'));
                 pool.push(bi('我感觉那台折叠机在暗中看着我们……', 'I feel like the folding machine is watching us...'));
             } else {

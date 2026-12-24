@@ -10,6 +10,7 @@ const runtimeFiles = [
   'style.css',
   'locales.js',
   'audio.js',
+  'levels-act2.js',
   'levels.js',
   'game.js',
   'render.js',

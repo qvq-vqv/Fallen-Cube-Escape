@@ -1686,7 +1686,11 @@ class RenderEngine {
         let targetPosition = new THREE.Vector3(10.8, 10.0, 15.9);
         
         if (this.playerMesh) {
-            const pPos = this.playerMesh.position.clone();
+            // A level may open facing the tile its puzzle is about instead of facing Dawn.
+            const viewCell = this.game?.currentLevel?.viewCell;
+            const pPos = viewCell
+                ? this.getCellCubletCenter(this.game.resolveCoord(viewCell))
+                : this.playerMesh.position.clone();
             if (pPos.length() > 0.1) {
                 targetPosition.copy(this.getGameCameraPosition(pPos));
                 targetLookAt.copy(this.getGameplayOrbitPivot(pPos));
@@ -2815,20 +2819,96 @@ class RenderEngine {
             this.scene.add(this.beaconMesh);
         }
 
-        this.game.immuneToVineCells?.forEach(cellId => {
-            const marker = this.createVineMarker(cellId, 'immune');
-            this.scene.add(marker);
-            this.vineMarkerMeshes.push(marker);
-        });
+        this.refreshVines();
+    }
 
-        this.game.vineCells?.forEach(cellId => {
-            const marker = this.createVineMarker(
-                cellId,
-                this.game.vineSources?.has(cellId) ? 'source' : 'vine'
-            );
-            this.scene.add(marker);
-            this.vineMarkerMeshes.push(marker);
+    // ---- Vines (chapter 2) -------------------------------------------------
+    // Every vine tile is one merged mesh: a stem runs from the tile centre to each
+    // neighbour that is also vine, so players can trace a plant back to its root.
+
+    getVineKind(cellId) {
+        if (this.game.vineSources?.has(cellId)) return 'source';
+        return this.game.hardVineCells?.has(cellId) ? 'hard' : 'vine';
+    }
+
+    // Direction from a tile to a neighbour, in the tile's own flat (x, y) frame.
+    getVineLocalDirection(cellId, neighborId, inverseQuaternion) {
+        const from = this.getCellCubletCenter(cellId);
+        const to = this.getCellCubletCenter(neighborId);
+        const normal = this.getCellNormalVector(cellId);
+        const other = this.getCellNormalVector(neighborId);
+        // Around an edge the neighbour lies on another face: head for that edge.
+        const dir = normal.dot(other) > 0.9 ? to.sub(from) : other.clone();
+        dir.addScaledVector(normal, -dir.dot(normal)).normalize().applyQuaternion(inverseQuaternion);
+        return { x: dir.x, y: dir.y };
+    }
+
+    buildVineGeometry(directions, kind, seed) {
+        const palette = {
+            vine: { top: 0x7dfff0, side: 0x04917f, leaf: 0x18d8b4 },
+            hard: { top: 0xfff1c9, side: 0x8a6a3c, leaf: 0xf0c987 },
+            source: { top: 0xff9db0, side: 0xa3122f, leaf: 0xff5f7f }
+        }[kind];
+        const width = { vine: 0.13, hard: 0.24, source: 0.17 }[kind];
+        const height = { vine: 0.1, hard: 0.24, source: 0.15 }[kind];
+        const half = this.getCubletSize() / 2;
+        const positions = [];
+        const colors = [];
+        // Vertex colours skip tone mapping, so give them in linear space to match the palette on screen.
+        const [top, side, leaf] = [palette.top, palette.side, palette.leaf]
+            .map(hex => new THREE.Color(hex).convertSRGBToLinear());
+        const rand = n => {
+            const v = Math.sin((seed + 1) * 127.1 + n * 311.7) * 43758.5453;
+            return v - Math.floor(v);
+        };
+        const tri = (p, q, r, cp, cq, cr) => {
+            positions.push(...p, ...q, ...r);
+            [cp, cq, cr].forEach(c => colors.push(c.r, c.g, c.b));
+        };
+        // A stem piece with a raised, lit ridge.
+        const ridge = (ax, ay, bx, by, w) => {
+            const len = Math.hypot(bx - ax, by - ay) || 1;
+            const nx = -(by - ay) / len * w;
+            const ny = (bx - ax) / len * w;
+            const a0 = [ax + nx, ay + ny, 0], a1 = [ax - nx, ay - ny, 0], a2 = [ax, ay, height];
+            const b0 = [bx + nx, by + ny, 0], b1 = [bx - nx, by - ny, 0], b2 = [bx, by, height];
+            tri(a0, b0, b2, side, side, top); tri(a0, b2, a2, side, top, top);
+            tri(a1, b2, b1, side, top, side); tri(a1, a2, b2, side, top, top);
+        };
+        const blade = (x, y, angle, length, w, lift) => {
+            const dx = Math.cos(angle), dy = Math.sin(angle);
+            const mid = [x + dx * length * 0.5, y + dy * length * 0.5, height + lift];
+            const tip = [x + dx * length, y + dy * length, height * 0.4];
+            const l = [mid[0] - dy * w, mid[1] + dx * w, height * 0.5];
+            const r = [mid[0] + dy * w, mid[1] - dx * w, height * 0.5];
+            tri([x, y, height * 0.6], l, mid, side, leaf, top); tri(l, tip, mid, leaf, leaf, top);
+            tri([x, y, height * 0.6], mid, r, side, top, leaf); tri(r, mid, tip, leaf, top, leaf);
+        };
+        const dirs = directions.length ? directions : [{ x: 0, y: 1 }];
+        dirs.forEach((d, i) => {
+            const reach = directions.length ? half + 0.03 : half * 0.45;
+            const bend = (rand(i) - 0.5) * 0.36;
+            const mx = d.x * reach * 0.5 - d.y * bend;
+            const my = d.y * reach * 0.5 + d.x * bend;
+            ridge(0, 0, mx, my, width);
+            ridge(mx, my, d.x * reach, d.y * reach, width);
+            const angle = Math.atan2(d.y, d.x);
+            if (kind === 'hard') {
+                // Thorns say "nobody gets through", without a word of text.
+                [-1, 1].forEach(sign => {
+                    const tx = mx - d.y * sign * 0.3, ty = my + d.x * sign * 0.3;
+                    tri([mx - d.x * 0.14, my - d.y * 0.14, 0], [mx + d.x * 0.14, my + d.y * 0.14, 0], [tx, ty, 0.5], side, side, top);
+                    tri([mx + d.x * 0.14, my + d.y * 0.14, 0], [mx - d.x * 0.14, my - d.y * 0.14, 0], [tx, ty, 0.5], side, side, top);
+                });
+            } else {
+                blade(mx, my, angle + 0.85, 0.42 + rand(i + 9) * 0.14, 0.12, 0.05);
+                blade(mx, my, angle - 0.95, 0.38 + rand(i + 17) * 0.14, 0.11, 0.05);
+            }
         });
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        return geometry;
     }
 
     createVineMarker(cellId, kind = 'vine') {
@@ -2838,54 +2918,181 @@ class RenderEngine {
         const normal = this.getCellNormalVector(cellId);
         group.position.copy(this.getCellWorldPosition(cellId, 'portal').clone().addScaledVector(normal, 0.02));
         group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+        const size = this.getCubletSize();
+        const flat = (geometry, color, opacity, z = 0) => {
+            const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+                color: new THREE.Color(color).convertSRGBToLinear(), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false
+            }));
+            mesh.position.z = z;
+            group.add(mesh);
+            return mesh;
+        };
 
-        const color = kind === 'source' ? 0xff335f : (kind === 'immune' ? 0xc67a2c : 0x00f5d4);
-        const opacity = kind === 'immune' ? 0.32 : 0.46;
-        const plate = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.76, 0.76),
-            new THREE.MeshBasicMaterial({
-                color,
-                transparent: true,
-                opacity,
-                side: THREE.DoubleSide,
-                depthWrite: false
-            })
-        );
-        group.add(plate);
+        if (kind === 'next') {
+            // Growth telegraph: where the vines will be after their next growth beat.
+            const urgent = this.game.getVineBeatsLeft?.() === 1;
+            // A sprout: three small leaves. Faint while there is time, bright on the last beat.
+            const leaf = size * (urgent ? 0.3 : 0.22);
+            const points = [];
+            [90, 205, 335].forEach(degrees => {
+                const a = degrees * Math.PI / 180;
+                const [dx, dy] = [Math.cos(a), Math.sin(a)];
+                const w = leaf * 0.3;
+                points.push(0, 0, 0, dx * leaf * 0.55 - dy * w, dy * leaf * 0.55 + dx * w, 0, dx * leaf, dy * leaf, 0);
+                points.push(0, 0, 0, dx * leaf, dy * leaf, 0, dx * leaf * 0.55 + dy * w, dy * leaf * 0.55 - dx * w, 0);
+            });
+            const sprout = new THREE.BufferGeometry();
+            sprout.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+            const ghost = flat(sprout, 0x5dffdc, urgent ? 0.95 : 0.4, 0.03);
+            group.userData.pulse = urgent ? 0.3 : 0;
+            group.userData.baseOpacity = ghost.material.opacity;
+            group.userData.pulseMesh = ghost;
+            return group;
+        }
 
-        const ring = new THREE.Mesh(
-            new THREE.RingGeometry(kind === 'source' ? 0.16 : 0.24, kind === 'source' ? 0.34 : 0.37, kind === 'immune' ? 6 : 8),
-            new THREE.MeshBasicMaterial({
-                color,
-                transparent: true,
-                opacity: kind === 'immune' ? 0.42 : 0.72,
-                side: THREE.DoubleSide,
-                depthWrite: false
-            })
+        if (kind === 'immune') {
+            // Firewall tile: a copper frame. Dawn can stand on it, vines cannot.
+            flat(new THREE.PlaneGeometry(size * 0.92, size * 0.92), 0xc67a2c, 0.2);
+            const frame = flat(new THREE.RingGeometry(size * 0.5, size * 0.61, 4), 0xffa24a, 0.92, 0.015);
+            frame.rotation.z = Math.PI / 4;
+            for (let i = -1; i <= 1; i += 1) {
+                const bar = flat(new THREE.PlaneGeometry(size * 0.6, size * 0.05), 0xffb870, 0.6, 0.02);
+                bar.position.y = i * size * 0.2;
+            }
+            return group;
+        }
+
+        flat(new THREE.PlaneGeometry(size * 0.94, size * 0.94), kind === 'hard' ? 0x5b4522 : (kind === 'source' ? 0x4a0716 : 0x013f3a), kind === 'hard' ? 0.62 : 0.46);
+        const inverse = group.quaternion.clone().invert();
+        const directions = this.game.getVineNeighbors(cellId)
+            .filter(id => this.game.vineCells.has(id))
+            .map(id => this.getVineLocalDirection(cellId, id, inverse));
+        const plant = new THREE.Mesh(
+            this.buildVineGeometry(directions, kind, cellId),
+            new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 1, toneMapped: false, fog: false })
         );
-        ring.position.z = 0.012;
-        ring.rotation.z = kind === 'immune' ? Math.PI / 6 : 0.32;
-        group.add(ring);
+        plant.position.z = 0.02;
+        group.add(plant);
+        group.userData.plant = plant;
 
         if (kind === 'source') {
             const core = new THREE.Mesh(
-                new THREE.CircleGeometry(0.13, 18),
-                new THREE.MeshBasicMaterial({
-                    color,
-                    transparent: true,
-                    opacity: 0.88,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                })
+                new THREE.SphereGeometry(size * 0.2, 16, 12),
+                new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff335f).convertSRGBToLinear(), toneMapped: false, fog: false })
             );
-            core.position.z = 0.02;
+            core.scale.z = 0.7;
+            core.position.z = 0.16;
+            this.markBloom(core);
             group.add(core);
-            const light = this.markBloomLight(new THREE.PointLight(color, 0.5, 1.6));
-            light.position.z = 0.15;
+            const halo = flat(new THREE.RingGeometry(size * 0.27, size * 0.33, 28), 0xff6f8e, 0.85, 0.05);
+            group.userData.pulse = 0.35;
+            group.userData.baseOpacity = 0.85;
+            group.userData.pulseMesh = halo;
+            const light = this.markBloomLight(new THREE.PointLight(0xff335f, 0.5, 1.6));
+            light.position.z = 0.4;
             group.add(light);
         }
-
         return group;
+    }
+
+    // Rebuild only the plants (cheap, keeps Dawn's walk animation running).
+    refreshVines() {
+        if (!this.game || !this.scene || this.renderMode === 'fallback') return;
+        this.vineMarkerMeshes.forEach(mesh => {
+            mesh.parent?.remove(mesh);
+            this.disposeObject(mesh);
+        });
+        this.vineMarkerMeshes = [];
+        const add = (cellId, kind) => {
+            const marker = this.createVineMarker(cellId, kind);
+            this.scene.add(marker);
+            this.vineMarkerMeshes.push(marker);
+        };
+        this.game.immuneToVineCells?.forEach(cellId => add(cellId, 'immune'));
+        this.game.vineCells?.forEach(cellId => add(cellId, this.getVineKind(cellId)));
+        this.game.previewVineGrowth?.().forEach(cellId => add(cellId, 'next'));
+        if (this.vineCutPreviewKey) {
+            const [axis, layer] = this.vineCutPreviewKey.split(':');
+            this.vineCutPreviewKey = null;
+            this.showVineCutPreview(axis, Number(layer));
+        }
+    }
+
+    // While a layer is being dragged: vines that would lose their root turn pale.
+    showVineCutPreview(axis, layerIdx) {
+        const key = `${axis}:${layerIdx}`;
+        if (this.vineCutPreviewKey === key) return;
+        this.clearVineCutPreview();
+        if (!this.game?.vineCells?.size) return;
+        this.vineCutPreviewKey = key;
+        const other = this.game.previewVineCut(axis, layerIdx, 'CCW');
+        const doomed = [...this.game.previewVineCut(axis, layerIdx, 'CW')].filter(id => other.has(id));
+        const set = new Set(doomed);
+        this.vineMarkerMeshes.forEach(mesh => {
+            if (!mesh.userData.plant || !set.has(mesh.userData.cellId)) return;
+            mesh.userData.plant.material.vertexColors = false;
+            mesh.userData.plant.material.color.setHex(0xf4f7ff);
+            mesh.userData.plant.material.opacity = 0.7;
+            mesh.userData.plant.material.needsUpdate = true;
+        });
+    }
+
+    clearVineCutPreview() {
+        if (!this.vineCutPreviewKey) return;
+        this.vineCutPreviewKey = null;
+        this.vineMarkerMeshes.forEach(mesh => {
+            const material = mesh.userData.plant?.material;
+            if (!material || material.vertexColors) return;
+            material.vertexColors = true;
+            material.color.setHex(0xffffff);
+            material.opacity = 1;
+            material.needsUpdate = true;
+        });
+    }
+
+    // Cut vines dry out, lift off and fade, starting next to the cut.
+    witherVines(cellIds = []) {
+        if (!this.scene || this.renderMode === 'fallback') return;
+        const start = performance.now();
+        const husks = cellIds.map((cellId, index) => {
+            const mesh = this.createVineMarker(cellId, this.game.hardVineCells?.has(cellId) ? 'hard' : 'vine');
+            const material = mesh.userData.plant?.material;
+            if (material) {
+                material.vertexColors = false;
+                material.color.setHex(0xd9e6e2);
+            }
+            this.scene.add(mesh);
+            return { mesh, normal: this.getCellNormalVector(cellId), origin: mesh.position.clone(), delay: Math.min(260, index * 26) };
+        });
+        const step = () => {
+            const now = performance.now();
+            let alive = false;
+            husks.forEach(husk => {
+                if (!husk.mesh) return;
+                const p = Math.max(0, Math.min(1, (now - start - husk.delay) / 620));
+                husk.mesh.position.copy(husk.origin).addScaledVector(husk.normal, p * p * 0.9);
+                husk.mesh.scale.setScalar(Math.max(0.01, 1 - p * 0.75));
+                husk.mesh.children.forEach(child => { if (child.material) child.material.opacity = 0.9 * (1 - p); });
+                if (p < 1) {
+                    alive = true;
+                } else {
+                    this.scene.remove(husk.mesh);
+                    this.disposeObject(husk.mesh);
+                    husk.mesh = null;
+                }
+            });
+            if (alive) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
+    updateVineAnimation() {
+        const time = Date.now() * 0.005;
+        this.vineMarkerMeshes.forEach(mesh => {
+            const target = mesh.userData.pulseMesh;
+            if (!target || !mesh.userData.pulse) return;
+            target.material.opacity = mesh.userData.baseOpacity * (1 - mesh.userData.pulse * (0.5 + 0.5 * Math.sin(time)));
+        });
     }
 
     createVoidMarker(cellId) {
@@ -5123,6 +5330,7 @@ class RenderEngine {
 
         if (!pauseDecorativeMotion) this.updateCubeLaserEdges();
         this.updateBoardHoverFeedbackAnimation();
+        if (!pauseDecorativeMotion) this.updateVineAnimation();
         
         // 执行 WebGL 渲染
         if (this.renderer && this.scene && this.camera) {
@@ -5175,6 +5383,8 @@ class RenderEngine {
     // 旋转层高亮已禁用：长按十字箭头是唯一旋转引导，避免整层发光误导玩家。
     highlightLayer(axis, layerIdx) {
         this.clearLayerHighlight();
+        // Only while the player is choosing a turn; the level start also picks a default layer.
+        if (this.interactionMode === 'twist') this.showVineCutPreview(axis, layerIdx);
         return;
     }
 
@@ -5184,6 +5394,7 @@ class RenderEngine {
             return;
         }
 
+        this.clearVineCutPreview();
         this.cublets.forEach(cublet => {
             if (cublet.userData.layerOverlay) {
                 cublet.userData.layerOverlay.visible = false;
