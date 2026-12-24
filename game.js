@@ -3,9 +3,6 @@
  * 核心游戏逻辑、拓扑图计算、全局地图与点格交互
  */
 
-// Act 1 Keeper pacing switch: set to 2 to make the Keeper take two steps per action after the key is taken.
-const ACT1_KEEPER_POST_KEY_STEPS = 1;
-
 class GameEngine {
     constructor() {
         this.N = 3;
@@ -86,7 +83,20 @@ class GameEngine {
             5: { x: 3, y: 1 }, // B
             1: { x: 1, y: 2 }  // D
         };
+        this.difficulty = 'easy';
+        this.skipTutorials = false;
         this.levels = this.createLevelBook();
+    }
+
+    // Swaps the level book. Restart the level afterwards: a run keeps the board it started with.
+    setDifficulty(difficulty) {
+        this.difficulty = difficulty === 'hard' ? 'hard' : 'easy';
+        this.levels = this.createLevelBook();
+    }
+
+    // Tiles the Keeper moves per Dawn action in Act 1 once the key is taken (numbers live in levels.js).
+    getKeeperStepsWithKey() {
+        return window.DAWN_DIFFICULTIES?.[this.difficulty]?.keeperStepsWithKey || 1;
     }
 
     init(N, aiConfigs) {
@@ -127,8 +137,8 @@ class GameEngine {
         });
 
         // Initialize tutorial state
-        const dismissed = typeof localStorage !== 'undefined' &&
-            localStorage.getItem(`dawnCubeTutorialDismissed:${this.currentLevel.id}`) === 'true';
+        const dismissed = this.skipTutorials || (typeof localStorage !== 'undefined' &&
+            localStorage.getItem(`dawnCubeTutorialDismissed:${this.currentLevel.id}`) === 'true');
         if (!isInspect && this.currentLevel.tutorialSteps && this.currentLevel.tutorialSteps.length > 0 && !dismissed && typeof document !== 'undefined') {
             this.activeTutorialSteps = this.currentLevel.tutorialSteps.map(step => {
                 const s = { ...step };
@@ -276,7 +286,7 @@ class GameEngine {
 
     createLevelBook() {
         if (typeof window !== 'undefined' && typeof window.createLevelBook === 'function') {
-            return window.createLevelBook();
+            return window.createLevelBook(this.difficulty);
         }
         throw new Error('Level book is not loaded. Include levels.js before game.js.');
     }
@@ -1509,7 +1519,7 @@ class GameEngine {
 
     requestRealtimeMove(targetId) {
         if (this.gameState !== 'playing') return false;
-        if (this.enemyTurnInProgress) {
+        if (this.enemyTurnInProgress || this.l03CutsceneActive) {
             this.playFeel('invalid');
             this.showFeel(this.t('note.waitEnemies', '等它们走完这一步'), 'warn');
             return false;
@@ -1685,7 +1695,7 @@ class GameEngine {
                 this.moveAIRealtime(ai);
             });
             this.checkCollisions();
-            const keeperSecondStep = ACT1_KEEPER_POST_KEY_STEPS >= 2
+            const keeperSecondStep = this.getKeeperStepsWithKey() >= 2
                 && Boolean(this.hasKey)
                 && this.gameState === 'playing'
                 && this.ais.some(ai => ai.type === 'guardian');
@@ -1700,7 +1710,7 @@ class GameEngine {
                 if (this.levelSession !== scheduledSession) return;
                 if (this.gameState === 'playing') {
                     this.ais.forEach(ai => {
-                        if (ai.type === 'guardian') this.moveAIRealtime(ai);
+                        if (ai.type === 'guardian') this.moveAIRealtime(ai, 2);
                     });
                     this.checkCollisions();
                 }
@@ -1846,7 +1856,7 @@ class GameEngine {
         });
     }
 
-    moveAIRealtime(ai) {
+    moveAIRealtime(ai, stepIndex = 1) {
         const fromCell = ai.pos;
         const nextCell = this.computeAIMovement(ai);
         if (nextCell === null || nextCell === fromCell) return false;
@@ -1863,8 +1873,8 @@ class GameEngine {
             aiState: ai.state,
             from: fromCell,
             to: nextCell,
-            stepIndex: 1,
-            stepBudget: 1,
+            stepIndex,
+            stepBudget: this.currentLevelIndex < 12 ? this.getActOneStepCount(ai) : 1,
             distanceBefore: this.distanceBetween(fromCell, this.playerPos),
             distanceAfter: this.distanceBetween(nextCell, this.playerPos),
             target: this.getAIPreviewTarget({ ...ai })
@@ -2629,9 +2639,14 @@ class GameEngine {
         return threatCells;
     }
 
-    // Act 1 is turn-based: after Dawn acts, every enemy takes one step toward where Dawn now stands.
+    getActOneStepCount(ai) {
+        return ai.type === 'guardian' && this.hasKey ? this.getKeeperStepsWithKey() : 1;
+    }
+
+    // Act 1 is turn-based: after Dawn acts, every enemy steps toward where Dawn now stands
+    // (one tile; on hard the Keeper takes two once the key is gone).
     // A cell is dangerous if Dawn standing there would let an enemy step onto it next turn.
-    // We test every cell next to an enemy with Dawn placed there, so the red tiles match real catches.
+    // We test every cell an enemy could reach with Dawn placed there, so the red tiles match real catches.
     getActOneDangerCells() {
         const cacheKey = [
             this.playerPos, this.hasKey ? 1 : 0, this.keyPos, this.beaconCell, this.beaconTTL,
@@ -2644,19 +2659,23 @@ class GameEngine {
         const savedHasKey = this.hasKey;
         const candidates = new Set();
         this.ais.forEach(ai => {
-            this.getNeighbors(ai.pos, { actor: 'ai' }).forEach(cellId => {
-                if (this.isWalkableForPlayer(cellId)) candidates.add(cellId);
-            });
+            // Standing on the key takes it, so the Keeper's longer reach counts before pickup too.
+            const reach = ai.type === 'guardian' ? this.getKeeperStepsWithKey() : 1;
+            let ring = [ai.pos];
+            for (let i = 0; i < reach; i++) {
+                ring = ring.flatMap(from => this.getNeighbors(from, { actor: 'ai' }));
+                ring.forEach(cellId => {
+                    if (this.isWalkableForPlayer(cellId)) candidates.add(cellId);
+                });
+            }
         });
         try {
             candidates.forEach(cellId => {
                 if (this.ais.some(ai => ai.pos === cellId)) return;
                 this.playerPos = cellId;
                 this.hasKey = savedHasKey || (this.keyPos !== null && cellId === this.keyPos);
-                const caught = this.ais.some(ai => {
-                    const steps = (ai.type === 'guardian' && this.hasKey && ACT1_KEEPER_POST_KEY_STEPS >= 2) ? 2 : 1;
-                    return this.previewAIMovement(ai, steps).includes(cellId);
-                });
+                const caught = this.ais.some(ai =>
+                    this.previewAIMovement(ai, this.getActOneStepCount(ai)).includes(cellId));
                 if (caught) danger.add(cellId);
             });
         } finally {
@@ -2748,7 +2767,7 @@ class GameEngine {
                 points.push(this.formatText('failure.pointGuardianPressure', '钥匙拿到时，守钥者在 {cell}，离你 {distance} 格；拿钥匙后它每次能走 {budget} 格。', {
                     cell: this.describeCell(guardianInfo.pos),
                     distance: guardianInfo.distance,
-                    budget: (this.realtimeMode && this.currentLevelIndex < 12) ? ACT1_KEEPER_POST_KEY_STEPS : guardianInfo.afterBudget
+                    budget: (this.realtimeMode && this.currentLevelIndex < 12) ? this.getKeeperStepsWithKey() : guardianInfo.afterBudget
                 }));
             } else {
                 points.push(this.t('failure.pointGuardianRage', '钥匙一被拿走，守钥者就不再守着钥匙，转头追 Dawn。'));
@@ -3138,6 +3157,10 @@ class GameEngine {
             this.currentLevel?.tutorial?.goal || this.getCurrentGoalText(),
             this.currentLevel?.tutorial?.tip || { zh: '看清敌人下一步，再决定路线。', en: 'Read the enemy next step before choosing a route.' }
         ];
+        if (this.difficulty === 'hard') {
+            copies.L08[1] = { zh: '钥匙一到手，它一次走两格。', en: 'Once Dawn has the key, it moves two tiles at a time.' };
+            copies.L09[1] = { zh: '两个追击者，一个守钥者。拿钥匙，进门。', en: 'Two chasers and a Keeper. Get the key, get out.' };
+        }
         const [title, body] = copies[levelId] || fallback;
         return {
             levelId,
@@ -3157,8 +3180,8 @@ class GameEngine {
         const card = document.getElementById('tutorial-helper-card');
         if (!card || !this.currentLevel) return;
         const copy = this.getTutorialHelperCopy();
-        const dismissed = typeof localStorage !== 'undefined' &&
-            localStorage.getItem(`dawnCubeTutorialDismissed:${copy.levelId}`) === 'true';
+        const dismissed = this.skipTutorials || (typeof localStorage !== 'undefined' &&
+            localStorage.getItem(`dawnCubeTutorialDismissed:${copy.levelId}`) === 'true');
         const iconEl = document.getElementById('tutorial-helper-icon');
         const titleEl = document.getElementById('tutorial-helper-title');
         const bodyEl = document.getElementById('tutorial-helper-body');
@@ -4104,8 +4127,8 @@ class GameEngine {
     }
 
     drawThreatPreviewPath(ctx, ai, cellSize, offsetX, offsetY, label = '!') {
-        // Act 1 enemies take one step per turn, so only preview that step.
-        const preview = this.previewAIMovement(ai, this.isActOneStepUndo() ? 1 : null);
+        // Act 1 enemies move a fixed number of tiles per turn, so only preview those.
+        const preview = this.previewAIMovement(ai, this.isActOneStepUndo() ? this.getActOneStepCount(ai) : null);
         if (!preview.length) {
             this.drawMapSticker(ctx, ai.pos, label, ai.color || '#ff0055', cellSize, offsetX, offsetY);
             return;

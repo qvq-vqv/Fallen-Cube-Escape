@@ -823,7 +823,7 @@
                 bubble: { zh: '它急了。它真的急了。', en: 'It is mad. Very mad.' },
                 lines: [
                     { zh: '它……它刚才是不是尖叫了一声？', en: 'Did... did it just scream?' },
-                    { zh: '我拿到钥匙之后，它的眼睛突然变红了，而且飘得比刚才快了一倍！', en: 'The moment I grabbed the key, its eyes turned red and it started floating twice as fast!' },
+                    { hardOnly: true, zh: '我拿到钥匙之后，它的眼睛突然变红了，而且飘得比刚才快了一倍！', en: 'The moment I grabbed the key, its eyes turned red and it started floating twice as fast!' },
                     { zh: '快带我跑！它追过来了！！这把钥匙根本就是个警报器！', en: 'Lead me away! It\'s chasing me like crazy!! This key is literally just an alarm!' }
                 ],
                 replies: [

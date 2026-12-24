@@ -99,11 +99,20 @@
             </h1>
             <p class="landing-subtitle" data-i18n="landing.subtitle">你不是在控制棋子。你在隔着一台失真的手机，把 Dawn 从会折叠的魔方里带回家。</p>
             <div class="landing-actions">
+                <p id="landing-webgl-note" class="landing-webgl-note is-hidden" role="alert" data-i18n="landing.webglNote">这个浏览器现在画不出 3D，所以还不能玩。请在浏览器设置里打开“硬件加速”再刷新，或者换一个浏览器或设备。</p>
                 <div class="landing-main-actions" aria-label="主要入口" data-i18n-aria-label="landing.mainActions">
                     <button id="landing-start-btn" class="landing-btn primary landing-start-command" type="button">
                         <span class="landing-btn-icon" aria-hidden="true">▶</span>
                         <span data-i18n="landing.start">开始逃亡</span>
                     </button>
+                    <div class="landing-options">
+                        <div class="segmented-control" role="group" aria-label="难度" data-i18n-aria-label="difficulty.label">
+                            <button class="settings-segment" type="button" data-difficulty="easy" data-i18n="difficulty.easy">简单</button>
+                            <button class="settings-segment" type="button" data-difficulty="hard" data-i18n="difficulty.hard">困难</button>
+                        </div>
+                        <p id="landing-difficulty-desc" class="landing-options-note" aria-live="polite"></p>
+                        <label class="landing-skip"><input id="landing-skip-tutorial" type="checkbox"><span data-i18n="landing.skipTutorial">跳过新手教程</span></label>
+                    </div>
                     <button id="landing-levels-btn" class="landing-btn" type="button">
                         <span class="landing-btn-icon" aria-hidden="true">▦</span>
                         <span data-i18n="landing.levels">关卡选择</span>
@@ -298,6 +307,7 @@
                         </div>
                         <p id="tutorial-dialogue-text">……</p>
                         <button id="tutorial-dialogue-next" class="tutorial-dialogue-next" type="button" data-i18n="tutorial.next">继续</button>
+                        <button id="tutorial-dialogue-skip" class="tutorial-dialogue-skip" type="button" data-i18n="landing.skipTutorial">跳过新手教程</button>
                     </div>
                 </section>
             </div>
@@ -521,6 +531,19 @@
                         <button class="settings-segment" type="button" data-settings-lang="zh">中</button>
                         <button class="settings-segment" type="button" data-settings-lang="en">EN</button>
                     </div>
+                </article>
+
+                <article class="settings-card">
+                    <span class="settings-label" data-i18n="difficulty.label">难度</span>
+                    <div class="segmented-control" role="group" aria-label="难度" data-i18n-aria-label="difficulty.label">
+                        <button class="settings-segment" type="button" data-difficulty="easy" data-i18n="difficulty.easy">简单</button>
+                        <button class="settings-segment" type="button" data-difficulty="hard" data-i18n="difficulty.hard">困难</button>
+                    </div>
+                </article>
+
+                <article class="settings-card">
+                    <span class="settings-label" data-i18n="settings.tutorial">新手教程</span>
+                    <button id="settings-tutorial-btn" class="settings-toggle" type="button" aria-pressed="true"></button>
                 </article>
 
                 <article class="settings-card">

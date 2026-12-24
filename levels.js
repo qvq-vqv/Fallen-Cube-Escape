@@ -4,6 +4,16 @@
  */
 
 (function () {
+    // Two settings share one level list. Easy is the base data; a level may carry a `hard` block
+    // with only the fields that differ. keeperStepsWithKey is how many tiles the Keeper moves
+    // per Dawn action in Act 1 once the key is taken.
+    // After changing a level or these numbers, run `npm run solve` (tools/solve-act1.js):
+    // it re-proves every Act 1 level and checks bestTurns / bestRotations.
+    const DIFFICULTIES = {
+        easy: { keeperStepsWithKey: 1 },
+        hard: { keeperStepsWithKey: 2 }
+    };
+
     function getActForLevel(number) {
         if (number <= 12) return 1;
         if (number <= 40) return 2;
@@ -429,8 +439,10 @@
         ]
     };
 
-    function normalizeLevels(levels) {
-        return levels.map((level, index) => {
+    function normalizeLevels(levels, difficulty) {
+        return levels.map(({ hard, ...base }, index) => {
+            const isHard = difficulty === 'hard';
+            const level = isHard ? { ...base, ...hard } : base;
             const number = Number(textOf(level.title).match(/L(\d+)/)?.[1] || index + 1);
             const mechanicTags = inferMechanicTags(level);
             const normalized = {
@@ -441,13 +453,44 @@
                 mechanicTags,
                 difficulty: inferDifficulty({ ...level, mechanicTags }, number)
             };
-            normalized.tutorialSteps = tutorialStepsConfig[normalized.id] || [];
+            normalized.tutorialSteps = (isHard && hardTutorialStepsConfig[normalized.id])
+                || tutorialStepsConfig[normalized.id]
+                || [];
             normalized.fingerprint = level.fingerprint || createFingerprint(normalized);
             return normalized;
         });
     }
 
-    function createLevelBook() {
+    // Hard changes what the guide may promise: the Keeper's double step, and L07 without the answer.
+    const hardTutorialStepsConfig = {
+        L06: [
+            tutorialStepsConfig.L06[0],
+            {
+                type: 'dialog',
+                text: {
+                    zh: 'Dawn 一上那一面，它就跟过来。钥匙被拿走后，它一次走两格。跑不过，就转。',
+                    en: 'Once Dawn is on that face, it follows. After the key is taken, it moves two tiles at a time. You can\'t outrun it. Turn the cube.'
+                },
+                tone: 'system',
+                speaker: '系统广播'
+            }
+        ],
+        L07: [
+            tutorialStepsConfig.L07[0],
+            tutorialStepsConfig.L07[1],
+            {
+                type: 'dialog',
+                text: {
+                    zh: '这次只能拆一格。先想好它会从哪条路回来。',
+                    en: 'You only get one Break. Work out which way it comes back first.'
+                },
+                tone: 'system',
+                speaker: '系统广播'
+            }
+        ]
+    };
+
+    function createLevelBook(difficulty = 'easy') {
         const at = (face, row, col) => ({ face, row, col });
             return normalizeLevels([
                 {
@@ -482,7 +525,7 @@
                         tip: { zh: '没钥匙，门不开', en: 'No key, no door' },
                         visual: 'keyDoor'
                     },
-                    bestTurns: 2,
+                    bestTurns: 8,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
@@ -502,7 +545,7 @@
                         tip: { zh: '先看红，再点格', en: 'Read red first' },
                         visual: 'threat'
                     },
-                    bestTurns: 4,
+                    bestTurns: 8,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 2),
@@ -528,8 +571,8 @@
                         tip: { zh: '有时候不是你在走，是路在走', en: 'Sometimes the road moves' },
                         visual: 'rotateLayer'
                     },
-                    bestTurns: 4,
-                    bestRotations: 1,
+                    bestTurns: 6,
+                    bestRotations: 2,
                     player: at(0, 1, 1),
                     key: at(4, 1, 1),
                     exit: at(1, 1, 1),
@@ -541,7 +584,10 @@
                         at(4, 1, 2)
                     ],
                     validation: { solvable: true, mustUseRotation: true, rotatesKey: true, hasThreats: false },
-                    ais: []
+                    ais: [],
+                    hard: {
+                        ais: [{ type: 'chaser', pos: at(5, 1, 1) }]
+                    }
                 },
                 {
                     title: { zh: 'L05 钥匙也会动', en: 'L05 The Key Moves Too' },
@@ -555,7 +601,7 @@
                         visual: 'rotateKey'
                     },
                     bestTurns: 5,
-                    bestRotations: 1,
+                    bestRotations: 3,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
                     exit: at(1, 1, 1),
@@ -571,7 +617,13 @@
                     validation: { solvable: true, mustUseRotation: true, rotatesKey: true, hasThreats: true },
                     ais: [
                         { type: 'chaser', pos: at(2, 1, 1) }
-                    ]
+                    ],
+                    hard: {
+                        ais: [
+                            { type: 'chaser', pos: at(2, 1, 1) },
+                            { type: 'chaser', pos: at(2, 2, 2) }
+                        ]
+                    }
                 },
                 {
                     title: { zh: 'L06 守钥者', en: 'L06 Key Keeper' },
@@ -584,7 +636,7 @@
                         tip: { zh: '它只守钥匙那一面', en: 'It only guards the key\'s face' },
                         visual: 'guardianLure'
                     },
-                    bestTurns: 4,
+                    bestTurns: 8,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
@@ -605,7 +657,17 @@
                     },
                     ais: [
                         { type: 'guardian', pos: at(4, 1, 2) }
-                    ]
+                    ],
+                    hard: {
+                        concept: { zh: '踩进钥匙那一面，守钥者就会跟过来。还有一个追击者在等你慢下来。', en: 'Step onto the key\'s face and the Keeper comes after you. A chaser is waiting for you to slow down.' },
+                        bestTurns: 5,
+                        bestRotations: 3,
+                        rotationEnabled: true,
+                        ais: [
+                            { type: 'guardian', pos: at(4, 1, 2) },
+                            { type: 'chaser', pos: at(5, 0, 0) }
+                        ]
+                    }
                 },
                 {
                     title: { zh: 'L07 碎解阻断', en: 'L07 Break the Chase' },
@@ -618,7 +680,7 @@
                         tip: { zh: '拆路，不是拆自己', en: 'Break the road, not Dawn' },
                         visual: 'break'
                     },
-                    bestTurns: 7,
+                    bestTurns: 8,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
@@ -645,7 +707,11 @@
                         maxKeyPickupAction: 4,
                         hasThreats: true
                     },
-                    ais: [{ type: 'guardian', pos: at(4, 0, 2) }]
+                    ais: [{ type: 'guardian', pos: at(4, 0, 2) }],
+                    hard: {
+                        bestTurns: 10,
+                        breakCharges: 1
+                    }
                 },
                 {
                     title: { zh: 'L08 取钥即逃', en: 'L08 Grab and Run' },
@@ -658,8 +724,8 @@
                         tip: { zh: '先看好去门的路', en: 'Find the door route first' },
                         visual: 'guardianRage'
                     },
-                    bestTurns: 4,
-                    bestRotations: 0,
+                    bestTurns: 5,
+                    bestRotations: 2,
                     player: at(0, 1, 1),
                     key: at(4, 0, 1),
                     exit: at(1, 1, 1),
@@ -677,7 +743,17 @@
                         maxKeyPickupAction: 1,
                         hasThreats: true
                     },
-                    ais: [{ type: 'guardian', pos: at(4, 2, 2) }]
+                    ais: [{ type: 'guardian', pos: at(4, 2, 2) }],
+                    hard: {
+                        concept: { zh: '钥匙到手后，守钥者会连走两格。Dawn 可以嘴硬，但腿最好诚实一点。', en: 'Once Dawn takes the key, the Keeper moves two tiles. Don\'t celebrate on the board. Run.' },
+                        tutorial: {
+                            icon: '2',
+                            cue: { zh: '拿钥匙后 2 格', en: 'Two after key' },
+                            goal: { zh: '拿钥匙后立刻撤。', en: 'Leave right after the key.' },
+                            tip: { zh: '守钥者会走 2 格', en: 'Keeper moves 2' },
+                            visual: 'guardianRage'
+                        }
+                    }
                 },
                 {
                     title: { zh: 'L09 正式开跑', en: 'L09 Real Run' },
@@ -690,7 +766,7 @@
                         tip: { zh: '别直冲，先看红格', en: 'Don\'t rush. Check the red tiles.' },
                         visual: 'threat'
                     },
-                    bestTurns: 4,
+                    bestTurns: 12,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
@@ -706,7 +782,17 @@
                     ais: [
                         { type: 'chaser', pos: at(0, 0, 0) },
                         { type: 'chaser', pos: at(1, 1, 0) }
-                    ]
+                    ],
+                    hard: {
+                        bestTurns: 6,
+                        bestRotations: 4,
+                        rotationEnabled: true,
+                        ais: [
+                            { type: 'guardian', pos: at(4, 2, 1) },
+                            { type: 'chaser', pos: at(0, 0, 0) },
+                            { type: 'chaser', pos: at(1, 1, 0) }
+                        ]
+                    }
                 },
                 {
                     title: { zh: 'L10 隐藏考：碎解突围', en: 'L10 Hidden: Breakout' },
@@ -720,7 +806,7 @@
                         visual: 'break'
                     },
                     hiddenUntilActOneClear: true,
-                    bestTurns: 6,
+                    bestTurns: 9,
                     bestRotations: 0,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
@@ -744,7 +830,16 @@
                         { type: 'chaser', pos: at(5, 0, 0) },
                         { type: 'chaser', pos: at(2, 2, 0) },
                         { type: 'chaser', pos: at(3, 2, 2) }
-                    ]
+                    ],
+                    hard: {
+                        bestTurns: 14,
+                        ais: [
+                            { type: 'guardian', pos: at(4, 2, 1) },
+                            { type: 'chaser', pos: at(5, 0, 0) },
+                            { type: 'chaser', pos: at(2, 2, 0) },
+                            { type: 'chaser', pos: at(3, 2, 2) }
+                        ]
+                    }
                 },
                 {
                     title: { zh: 'L11 堵门', en: 'L11 Door Block' },
@@ -758,7 +853,7 @@
                         visual: 'guardianLure'
                     },
                     bestTurns: 5,
-                    bestRotations: 0,
+                    bestRotations: 3,
                     player: at(0, 1, 1),
                     key: at(4, 1, 0),
                     exit: at(1, 1, 1),
@@ -778,7 +873,15 @@
                     ais: [
                         { type: 'guardian', pos: at(4, 1, 2) },
                         { type: 'chaser', pos: at(0, 2, 2) }
-                    ]
+                    ],
+                    hard: {
+                        bestTurns: 6,
+                        bestRotations: 1,
+                        ais: [
+                            { type: 'guardian', pos: at(4, 1, 1) },
+                            { type: 'chaser', pos: at(0, 2, 2) }
+                        ]
+                    }
                 },
                 {
                     title: { zh: 'L12 出口？', en: 'L12 Exit?' },
@@ -792,7 +895,7 @@
                         visual: 'guardianSplit'
                     },
                     bestTurns: 5,
-                    bestRotations: 1,
+                    bestRotations: 2,
                     player: at(0, 1, 1),
                     key: at(4, 0, 1),
                     exit: at(1, 1, 1),
@@ -1911,8 +2014,9 @@
                         { type: 'chaser', pos: at(3, 0, 0) }
                     ]
                 }
-            ]);
+            ], difficulty);
     }
 
     window.createLevelBook = createLevelBook;
+    window.DAWN_DIFFICULTIES = DIFFICULTIES;
 })();

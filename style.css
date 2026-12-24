@@ -623,6 +623,65 @@ body {
     gap: clamp(0.55rem, 0.42rem + 0.45vw, 0.85rem);
 }
 
+.landing-options {
+    display: grid;
+    gap: clamp(0.35rem, 0.28rem + 0.3vw, 0.55rem);
+    font-size: clamp(0.8rem, 0.72rem + 0.25vw, 0.92rem);
+}
+
+.landing-options-note,
+.landing-webgl-note {
+    margin: 0;
+    color: rgba(226, 232, 240, 0.78);
+    line-height: 1.5;
+}
+
+.landing-webgl-note {
+    padding: clamp(0.6rem, 0.5rem + 0.4vw, 0.9rem);
+    border: 1px solid rgba(255, 183, 0, 0.55);
+    border-radius: clamp(0.45rem, 0.32rem + 0.4vw, 0.7rem);
+    background: rgba(4, 10, 18, 0.72);
+    color: #ffe2a3;
+}
+
+.landing-skip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 1.75rem;
+    width: fit-content;
+    cursor: pointer;
+}
+
+.landing-skip input {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--neon-blue);
+}
+
+.landing-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.tutorial-dialogue-skip {
+    display: block;
+    margin-top: 0.6rem;
+    padding: 0.35rem 0;
+    border: 0;
+    background: none;
+    color: rgba(226, 241, 249, 0.72);
+    font-family: inherit;
+    font-size: clamp(0.78rem, 0.72rem + 0.2vw, 0.88rem);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+
+.tutorial-dialogue-skip:hover {
+    color: #fff;
+}
+
 .landing-btn {
     min-height: clamp(2.8rem, 2.55rem + 0.85vw, 3.35rem);
     display: flex;

@@ -44,6 +44,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const landingStartBtn = document.getElementById('landing-start-btn');
     const landingLevelsBtn = document.getElementById('landing-levels-btn');
     const landingArchiveBtn = document.getElementById('landing-archive-btn');
+    const landingWebglNote = document.getElementById('landing-webgl-note');
+    const landingDifficultyDesc = document.getElementById('landing-difficulty-desc');
+    const landingSkipTutorial = document.getElementById('landing-skip-tutorial');
+    const difficultyBtns = document.querySelectorAll('[data-difficulty]');
+    const settingsTutorialBtn = document.getElementById('settings-tutorial-btn');
     const landingSettingsBtn = document.getElementById('landing-settings-btn');
     const landingCreditsBtn = document.getElementById('landing-credits-btn');
     const setupOverlay = document.getElementById('setup-overlay');
@@ -101,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tutorialSpeakerLabel = document.getElementById('tutorial-speaker-label');
     const tutorialDialogueText = document.getElementById('tutorial-dialogue-text');
     const tutorialDialogueNext = document.getElementById('tutorial-dialogue-next');
+    const tutorialDialogueSkip = document.getElementById('tutorial-dialogue-skip');
     const tutorialDialogueClose = document.getElementById('tutorial-dialogue-close');
     const tutorialLookGesture = document.getElementById('tutorial-look-gesture');
     const tutorialLookProgress = document.getElementById('tutorial-look-progress');
@@ -250,6 +256,8 @@ document.addEventListener('DOMContentLoaded', () => {
         precision: Math.max(0, Math.min(2, Number(localStorage.getItem('dawnCubeTimerPrecision') || 1))),
         lowPowerMode: localStorage.getItem('dawnCubeLowPowerMode') === 'true',
         threatPreviewEnabled: localStorage.getItem('dawnCubeThreatPreviewEnabled') !== 'false',
+        difficulty: localStorage.getItem('dawnCubeDifficulty') === 'hard' ? 'hard' : 'easy',
+        skipTutorials: localStorage.getItem('dawnCubeSkipTutorials') === 'true',
         // Dev mode always starts locked; it needs the password every visit and is never saved.
         devMode: false,
         playerMoveMs: Math.max(360, Math.min(900, Number(localStorage.getItem('dawnCubePlayerMoveMs') || 600))),
@@ -265,6 +273,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let ledMascotFrameId = null;
     let lastLedMascotFrameAt = 0;
     window.dawnCubeSettings = settingsState;
+    game.setDifficulty(settingsState.difficulty);
+    game.skipTutorials = settingsState.skipTutorials;
 
     let selectedLevelIndex = 0;
     let selectedActPage = 1;
@@ -272,10 +282,20 @@ document.addEventListener('DOMContentLoaded', () => {
     let isGameActive = false;
     let levelStartToken = 0;
     const PHONE_COLLAPSED_KEY = 'dawnCubePhoneCollapsed';
-    const unlockedActs = new Set(safeParseArray('dimensionHackUnlockedActs').filter(Number.isFinite));
-    unlockedActs.add(1);
-    if (localStorage.getItem('dimensionHackActTwoUnlocked') === 'true') unlockedActs.add(2);
-    const completedLevels = new Set(safeParseArray('dimensionHackCompletedLevels').filter(Number.isFinite));
+    // Easy keeps the original save keys, so saves made before the two settings existed still load.
+    // Hard writes to its own copies.
+    const progressKey = key => (settingsState.difficulty === 'hard' ? `${key}:hard` : key);
+    const unlockedActs = new Set();
+    const completedLevels = new Set();
+    function loadProgress() {
+        unlockedActs.clear();
+        completedLevels.clear();
+        unlockedActs.add(1);
+        safeParseArray(progressKey('dimensionHackUnlockedActs')).filter(Number.isFinite).forEach(act => unlockedActs.add(act));
+        if (localStorage.getItem(progressKey('dimensionHackActTwoUnlocked')) === 'true') unlockedActs.add(2);
+        safeParseArray(progressKey('dimensionHackCompletedLevels')).filter(Number.isFinite).forEach(index => completedLevels.add(index));
+    }
+    loadProgress();
     const unreadCounts = { comms: 0, tasks: 0, archive: 0 };
     let tutorialCommsNotice = false;
     const dialogueScript = window.DIALOGUE_SCRIPT || { defaultScene: 'fallback', levelScenes: {}, eventScenes: {}, scenes: {} };
@@ -308,14 +328,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastTutorialToolsAutoOpenKey = '';
 
     function persistUnlockedActs() {
-        localStorage.setItem('dimensionHackUnlockedActs', JSON.stringify([...unlockedActs].sort((a, b) => a - b)));
+        localStorage.setItem(progressKey('dimensionHackUnlockedActs'), JSON.stringify([...unlockedActs].sort((a, b) => a - b)));
         if (unlockedActs.has(2)) {
-            localStorage.setItem('dimensionHackActTwoUnlocked', 'true');
+            localStorage.setItem(progressKey('dimensionHackActTwoUnlocked'), 'true');
         }
     }
 
     function persistCompletedLevels() {
-        localStorage.setItem('dimensionHackCompletedLevels', JSON.stringify([...completedLevels].sort((a, b) => a - b)));
+        localStorage.setItem(progressKey('dimensionHackCompletedLevels'), JSON.stringify([...completedLevels].sort((a, b) => a - b)));
     }
 
     function markLevelCompleted(index) {
@@ -371,12 +391,24 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
-    const highestUnlockedAct = [...unlockedActs]
-        .filter(act => game.levels.some(level => (level.act || 1) === act))
-        .sort((a, b) => b - a)[0];
-    if (highestUnlockedAct > 1) {
-        selectFirstLevelInAct(highestUnlockedAct);
+    // Where "Continue" goes: the first unfinished level of the newest act, then of older acts.
+    function getContinueLevelIndex() {
+        const acts = [...unlockedActs]
+            .filter(act => game.levels.some(level => (level.act || 1) === act))
+            .sort((a, b) => b - a);
+        for (const act of acts) {
+            const index = game.levels.findIndex((level, i) =>
+                (level.act || 1) === act && isLevelVisible(level) && !completedLevels.has(i));
+            if (index >= 0) return index;
+        }
+        return 0;
     }
+
+    function selectContinueLevel() {
+        selectedLevelIndex = getContinueLevelIndex();
+        selectedActPage = game.levels[selectedLevelIndex]?.act || 1;
+    }
+    selectContinueLevel();
     const archiveEntries = [
         {
             id: 'foldingMachine',
@@ -846,6 +878,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLevelCards();
         renderLevelBrief();
         renderSettingsPanel();
+        renderLandingOptions();
         audio.updateToggle();
         game.updateUI?.();
     }
@@ -1090,7 +1123,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (commsStoryLines) {
+            // `hardOnly` lines describe the Keeper's double step, which Act 1 on easy does not have.
             commsStoryLines.innerHTML = (scene.lines || [])
+                .filter(line => !line.hardOnly || game.difficulty === 'hard' || game.currentLevelIndex >= 12)
                 .map(line => `<p class="comms-line protagonist">${escapeHtml(textOf(line))}</p>`)
                 .join('');
         }
@@ -1483,6 +1518,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="brief-title">${escapeHtml(textOf(level.title))} · ${escapeHtml(textOf(level.chapter))}</div>
             <p>${escapeHtml(textOf(level.concept))}</p>
             <div class="brief-meta">
+                <span>${escapeHtml(getDifficultyLabel())}</span>
                 <span>${escapeHtml(window.t?.('setup.bestTurns') || '最佳回合')} ${level.bestTurns}</span>
                 <span>${escapeHtml(window.t?.('setup.bestRotations') || '最佳旋转')} ${level.bestRotations}</span>
                 ${renderLevelMetaIcons(level, selectedLevelIndex, { includeAlwaysTools: true })}
@@ -1633,7 +1669,63 @@ document.addEventListener('DOMContentLoaded', () => {
         gameContainer.classList.add('preplay-stage');
         gameContainer.classList.remove('inspect-stage');
         render.setPresentationMode?.('landing');
+        renderLandingOptions();
         audio.enterMenu();
+    }
+
+    function getDifficultyLabel(difficulty = settingsState.difficulty) {
+        return window.t?.(`difficulty.${difficulty}`) || difficulty;
+    }
+
+    function renderLandingOptions() {
+        const canRender3D = render.renderMode !== 'fallback';
+        const startLabel = landingStartBtn?.querySelector('[data-i18n="landing.start"]');
+        if (startLabel) {
+            startLabel.textContent = completedLevels.size > 0
+                ? formatText('landing.continue', '继续逃亡 · {level}', { level: game.levels[getContinueLevelIndex()].id })
+                : (window.t?.('landing.start') || '开始逃亡');
+        }
+        if (landingStartBtn) landingStartBtn.disabled = !canRender3D;
+        landingWebglNote?.classList.toggle('is-hidden', canRender3D);
+        if (landingDifficultyDesc) landingDifficultyDesc.textContent = window.t?.(`difficulty.${settingsState.difficulty}Desc`) || '';
+        if (landingSkipTutorial) landingSkipTutorial.checked = settingsState.skipTutorials;
+    }
+
+    // Each setting has its own progress. Mid-level, switching restarts the current level.
+    function changeDifficulty(difficulty) {
+        if (difficulty === settingsState.difficulty) return;
+        if (isGameActive && !confirm(formatText('confirm.difficulty', '换成「{difficulty}」会重新开始这一关。', { difficulty: getDifficultyLabel(difficulty) }))) return;
+        settingsState.difficulty = difficulty;
+        persistSettings();
+        game.setDifficulty(difficulty);
+        loadProgress();
+        if (isGameActive) {
+            selectedLevelIndex = game.currentLevelIndex;
+            closeSettings();
+            toggleEscConsole(false);
+            startSelectedLevel();
+        } else {
+            selectContinueLevel();
+        }
+        renderLevelCards();
+        renderLevelBrief();
+        renderLandingOptions();
+        renderSettingsPanel();
+        audio.play('uiConfirm');
+    }
+
+    // Skips every guide and hint card. Dawn's first meeting with the chaser in L03 is story, so it stays.
+    function setSkipTutorials(skip) {
+        settingsState.skipTutorials = Boolean(skip);
+        game.skipTutorials = settingsState.skipTutorials;
+        persistSettings();
+        if (settingsState.skipTutorials && isGameActive) {
+            if (game.tutorialActive) skipTutorial({ persist: false, silent: true });
+            else game.updateTutorialHelper();
+            feel.note(window.t?.('note.skipAllTutorials') || '教程已关。想看的话，去设置里打开。', 'info');
+        }
+        renderLandingOptions();
+        renderSettingsPanel();
     }
 
     function showLevelBook({ openArchive = false } = {}) {
@@ -1781,6 +1873,8 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('dawnCubeTimerPrecision', String(settingsState.precision));
         localStorage.setItem('dawnCubeLowPowerMode', String(settingsState.lowPowerMode));
         localStorage.setItem('dawnCubeThreatPreviewEnabled', String(settingsState.threatPreviewEnabled));
+        localStorage.setItem('dawnCubeDifficulty', settingsState.difficulty);
+        localStorage.setItem('dawnCubeSkipTutorials', String(settingsState.skipTutorials));
         localStorage.removeItem('dimensionHackDevMode');
         localStorage.setItem('dawnCubePlayerMoveMs', String(settingsState.playerMoveMs));
         localStorage.setItem('dawnCubeEnemySpeedScale', String(settingsState.enemySpeedScale));
@@ -1842,6 +1936,18 @@ document.addEventListener('DOMContentLoaded', () => {
             settingsThreatPreviewBtn.textContent = settingsState.threatPreviewEnabled
                 ? (window.t?.('settings.threatPreviewOn') || '显示光圈')
                 : (window.t?.('settings.threatPreviewOff') || '隐藏光圈');
+        }
+        difficultyBtns.forEach(btn => {
+            const active = btn.dataset.difficulty === settingsState.difficulty;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+        if (settingsTutorialBtn) {
+            settingsTutorialBtn.classList.toggle('active', !settingsState.skipTutorials);
+            settingsTutorialBtn.setAttribute('aria-pressed', String(!settingsState.skipTutorials));
+            settingsTutorialBtn.textContent = settingsState.skipTutorials
+                ? (window.t?.('settings.tutorialOff') || '已跳过')
+                : (window.t?.('settings.tutorialOn') || '显示');
         }
         if (settingsDevModeBtn) {
             settingsDevModeBtn.classList.toggle('active', settingsState.devMode);
@@ -2311,6 +2417,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function startSelectedLevel() {
+        // The 2D safe view cannot be played, so do not walk anyone into a level they cannot leave.
+        if (render.renderMode === 'fallback') {
+            showLanding();
+            return;
+        }
         if (typeof render !== 'undefined') render.clearTutorialCameraMemo?.();
         clearTutorialChrome({ resetTutorialState: true });
         setupOverlay.classList.remove('active');
@@ -2371,11 +2482,12 @@ document.addEventListener('DOMContentLoaded', () => {
         audio.enterLevel();
         audio.setTension('calm');
         game.syncAudioScene?.();
-        feel.note(`${textOf(game.currentLevel.title)} · ${textOf(game.currentLevel.chapter)}`, 'info');
+        feel.note(`${textOf(game.currentLevel.title)} · ${getDifficultyLabel()}`, 'info');
         feel.flashScreen('info');
 
         // L03 Automated Cutscene
-        if (selectedLevelIndex === 2 && game.tutorialActive && !game.l03RollbackTriggered) {
+        const showFirstMeeting = game.tutorialActive || (settingsState.skipTutorials && !completedLevels.has(2));
+        if (selectedLevelIndex === 2 && showFirstMeeting && !game.l03RollbackTriggered) {
             game.l03CutsceneActive = true;
             game.setRealtimePaused?.(true);
             const cutsceneSession = game.levelSession;
@@ -2386,6 +2498,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (game.currentLevelIndex === 2 && game.tutorialActive && game.l03RollbackTriggered) {
                     updateTutorialUI();
                     game.setRealtimePaused?.(true);
+                } else {
+                    game.setRealtimePaused?.(false);
                 }
             };
             setTimeout(async () => {
@@ -2669,6 +2783,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     landingStartBtn?.addEventListener('click', () => {
         audio.play('uiConfirm');
+        selectContinueLevel();
         startSelectedLevel();
     });
     landingLevelsBtn?.addEventListener('click', () => {
@@ -2777,6 +2892,18 @@ document.addEventListener('DOMContentLoaded', () => {
         persistSettings();
         renderSettingsPanel();
     });
+    difficultyBtns.forEach(btn => {
+        btn.addEventListener('click', () => changeDifficulty(btn.dataset.difficulty));
+    });
+    landingSkipTutorial?.addEventListener('change', () => {
+        setSkipTutorials(landingSkipTutorial.checked);
+        audio.play('routeTick');
+    });
+    settingsTutorialBtn?.addEventListener('click', () => {
+        setSkipTutorials(!settingsState.skipTutorials);
+        audio.play('routeTick');
+    });
+    tutorialDialogueSkip?.addEventListener('click', () => setSkipTutorials(true));
     settingsAudioBtn?.addEventListener('click', () => {
         audio.setMuted(!audio.muted);
         renderSettingsPanel();
@@ -2849,6 +2976,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (key && key.startsWith('dawnCubeTutorialDismissed:')) tutorialKeys.push(key);
         }
         tutorialKeys.forEach(key => localStorage.removeItem(key));
+        setSkipTutorials(false);
         audio.play('uiConfirm');
         feel.note(window.t?.('settings.resetTutorialsNote') || '所有教学提示已恢复', 'good');
         if (game.currentLevel && game.currentLevel.tutorialSteps?.length > 0) {
@@ -2867,6 +2995,9 @@ document.addEventListener('DOMContentLoaded', () => {
             'dimensionHackCompletedLevels',
             'dimensionHackUnlockedActs',
             'dimensionHackActTwoUnlocked',
+            'dimensionHackCompletedLevels:hard',
+            'dimensionHackUnlockedActs:hard',
+            'dimensionHackActTwoUnlocked:hard',
             'dimensionHackArchiveEntries',
             'dimensionHackAchievements',
             'dimensionHackTrust'
@@ -2888,6 +3019,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLevelBrief();
         renderArchive();
         renderArchiveRoom();
+        renderLandingOptions();
         renderSettingsPanel();
         audio.play('uiConfirm');
         feel.note(window.t?.('settings.clearDone') || '进度已清除，回到第一关。', 'warn');
@@ -3903,7 +4035,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 const skipBtn = event.target.closest('#btn-skip-tutorial, #tutorial-helper-close');
                 const systemBtn = event.target.closest('#btn-esc-menu, #audio-toggle, #landing-settings-btn, #btn-console-resume, #btn-console-reset, #btn-console-settings');
-                const interactiveTarget = event.target.closest('#tools-float-bubble, #floating-toolbox-menu, [data-tool-mode], #dawn-chat-window, #dawn-chat-close-btn, #dawn-chat-next-btn, #tutorial-dialogue-next, #tutorial-dialogue-close');
+                const interactiveTarget = event.target.closest('#tools-float-bubble, #floating-toolbox-menu, [data-tool-mode], #dawn-chat-window, #dawn-chat-close-btn, #dawn-chat-next-btn, #tutorial-dialogue-next, #tutorial-dialogue-skip, #tutorial-dialogue-close');
                 if (skipBtn) {
                     // Card "×" closes for this run only; "跳过教程" persists the skip.
                     const closeOnly = Boolean(event.target.closest('#tutorial-helper-close'));
