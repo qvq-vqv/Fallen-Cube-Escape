@@ -399,6 +399,7 @@ body {
         linear-gradient(90deg, rgba(2, 4, 9, 0.9) 0%, rgba(2, 4, 9, 0.66) 36%, rgba(2, 4, 9, 0.18) 72%, rgba(2, 4, 9, 0.08) 100%);
     backdrop-filter: blur(3px) saturate(142%);
     -webkit-backdrop-filter: blur(3px) saturate(142%);
+    overflow: hidden auto; /* short windows can scroll to the lower buttons */
 }
 
 .landing-overlay.is-fading {
@@ -410,7 +411,7 @@ body {
 }
 
 .landing-panel {
-    position: fixed;
+    position: absolute;
     left: clamp(1rem, 3.4vw, 4.25rem);
     top: clamp(1rem, 3.1vw, 3.75rem);
     width: min(38rem, calc(100vw - clamp(2rem, 5vw, 5rem)));
@@ -625,7 +626,9 @@ body {
 
 .landing-options {
     display: grid;
-    gap: clamp(0.35rem, 0.28rem + 0.3vw, 0.55rem);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(0.35rem, 0.28rem + 0.3vw, 0.55rem) clamp(0.6rem, 0.5rem + 0.5vw, 0.95rem);
     font-size: clamp(0.8rem, 0.72rem + 0.25vw, 0.92rem);
 }
 
@@ -634,6 +637,34 @@ body {
     margin: 0;
     color: rgba(226, 232, 240, 0.78);
     line-height: 1.5;
+}
+
+.landing-options-note {
+    grid-column: 1 / -1;
+    order: 1;
+}
+
+/* Short windows: a smaller title and tighter gaps leave room for the difficulty choice. */
+@media (max-height: 760px) {
+    .landing-panel {
+        gap: clamp(0.6rem, 2vh, 1.1rem);
+    }
+
+    .landing-title {
+        font-size: clamp(2.6rem, 12.5vh, 5.9rem);
+    }
+}
+
+/* Two secondary buttons share a row, so the menu still fits the 960x638 itch frame. */
+@media (min-width: 480px) {
+    .landing-main-actions {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .landing-start-command,
+    .landing-options {
+        grid-column: 1 / -1;
+    }
 }
 
 .landing-webgl-note {

@@ -12,7 +12,7 @@
             'difficulty.easy': '简单',
             'difficulty.hard': '困难',
             'difficulty.easyDesc': '你走一步，敌人走一步。先学会看路。',
-            'difficulty.hardDesc': '钥匙到手后，守钥者一次走两格。从 L04 起，光靠走走不出去。',
+            'difficulty.hardDesc': '钥匙到手后，守钥者一次走两格。从 L04 起，光走路出不去。',
             'settings.tutorial': '新手教程',
             'settings.tutorialOn': '显示',
             'settings.tutorialOff': '已跳过',
