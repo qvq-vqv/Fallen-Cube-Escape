@@ -381,6 +381,40 @@ class AudioFeedback {
 
     sound(name, detail, t) {
         switch (name) {
+            // The opening: a warm room, paper folding, a long fall, a landing
+            case 'openingRoom':
+                [53, 60, 64].forEach((m, k) => this.voice('sine', this.hz(m), t + k * 0.12, 4.6, 0.045, { attack: 1.4, send: 0.5 }));
+                this.voice('triangle', 98, t, 4, 0.018, { attack: 0.8, lowpass: 240 });
+                break;
+            case 'openingPhone':
+                this.uiGlass(86, t, 0.03);
+                break;
+            case 'openingCrease':
+                this.hiss(t, 0.9, 0.07, 900, 5200, { q: 2.2, attack: 0.5 });
+                [77, 72, 68].forEach((m, k) => this.glass(m, t + 0.1 + k * 0.16, 0.05));
+                break;
+            case 'openingBed':
+                this.voice('sine', 120, t, 0.7, 0.32, { sweep: 38 });
+                this.hiss(t, 0.5, 0.12, 700, 140, { q: 0.7 });
+                break;
+            case 'openingTile':
+                this.glass(84 - (detail.index || 0) * 2, t, 0.055);
+                this.hiss(t, 0.12, 0.05, 2600, 700, { q: 1.4 });
+                break;
+            case 'openingWind':
+                this.hiss(t, 1.35, 0.11, 380, 900, { q: 0.6, attack: 0.45, send: 0.45 });
+                break;
+            case 'openingLand':
+                this.voice('sine', 96, t, 1.3, 0.42, { sweep: 32 });
+                this.hiss(t, 0.35, 0.14, 1400, 160, { q: 0.6 });
+                AUDIO_FACES[1].chord.forEach((m, k) => this.voice('sine', this.hz(m + 12), t + 0.12 + k * 0.05, 3.4, 0.06, { attack: 0.2, send: 0.7 }));
+                break;
+            case 'openingLight':
+                [72, 77, 81, 84].forEach((m, k) => this.glass(m, t + k * 0.06, 0.1));
+                break;
+            case 'openingTurn':
+                this.hiss(t, 1.6, 0.09, 260, 1800, { q: 0.7, attack: 0.8, send: 0.4 });
+                break;
             case 'uiHover':
                 this.voice('sine', 1175, t, 0.09, 0.016, { send: 0.15 });
                 break;

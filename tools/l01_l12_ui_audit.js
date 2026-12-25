@@ -77,8 +77,7 @@ function startStaticServer() {
 
 async function dismissPrologue(page) {
   await page.evaluate(() => {
-    document.querySelector('#btn-prologue-skip')?.click();
-    document.querySelector('#prologue-overlay')?.classList.remove('active');
+    localStorage.setItem('dawnCubeOpeningSeen', 'true');
   });
   await page.waitForTimeout(150);
 }
