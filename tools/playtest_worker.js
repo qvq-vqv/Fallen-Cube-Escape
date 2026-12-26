@@ -79,9 +79,16 @@ server.listen(PORT, '127.0.0.1', () => {
     console.log(`⚡ 本地静态服务器已在 127.0.0.1:${PORT} 启动！`);
 });
 
-// 标记开场已看过，进关时不再播放
+// 解除 Prologue 独白覆盖层
 async function dismissPrologue(page) {
-    await page.evaluate(() => localStorage.setItem('dawnCubeOpeningSeen', 'true'));
+    const prologue = page.locator('#prologue-overlay.active');
+    if (await prologue.count() > 0) {
+        await page.evaluate(() => {
+            document.querySelector('#btn-prologue-start')?.click();
+            document.querySelector('#btn-prologue-skip')?.click();
+        });
+        await sleep(500);
+    }
 }
 
 // 真实物理 UI 进关函数，结合 JS 保底穿透，防多层 Overlay 遮挡
@@ -97,9 +104,10 @@ async function startLevel(page, baseUrl, lvlNum) {
     await page.goto(`${baseUrl}/?smoke=${Date.now()}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#landing-levels-btn');
 
-    // 保底动作：跳过开场动画
+    // 保底动作：强制关闭阻挡在最上层的剧情独白 overlay
     await page.evaluate(() => {
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        const prologue = document.getElementById('prologue-overlay');
+        if (prologue) prologue.classList.remove('active');
     });
     await sleep(200);
 
@@ -190,9 +198,10 @@ async function runPassABTest(page, baseUrl, taskId, reportFile) {
     await page.goto(`${baseUrl}/?smoke=${Date.now()}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#landing-start-btn');
     
-    // 保底动作：跳过开场动画，防拦截指针事件
+    // 保底动作：在 Landing 页面也必须首先关闭最前方的剧情独白覆盖层，防拦截指针事件
     await page.evaluate(() => {
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        const prologue = document.getElementById('prologue-overlay');
+        if (prologue) prologue.classList.remove('active');
     });
     await sleep(300);
 
@@ -330,7 +339,7 @@ async function runPassABTest(page, baseUrl, taskId, reportFile) {
         document.getElementById('landing-overlay')?.classList.remove('active');
         document.getElementById('level-select-overlay')?.classList.remove('active');
         document.getElementById('settings-overlay')?.classList.remove('active');
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        document.getElementById('prologue-overlay')?.classList.remove('active');
     });
     await sleep(1500);
 
@@ -430,7 +439,7 @@ async function runCombinedAcceptanceTest(page, baseUrl, taskId, reportFile) {
     await page.goto(`${baseUrl}/?combined=${Date.now()}`, { waitUntil: 'networkidle' });
     await dismissPrologue(page);
     await page.evaluate(() => {
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        document.getElementById('prologue-overlay')?.classList.remove('active');
     });
 
     await page.waitForSelector('#landing-start-btn', { state: 'visible', timeout: 10000 });
@@ -517,7 +526,7 @@ async function runCombinedAcceptanceTest(page, baseUrl, taskId, reportFile) {
         try {
             await page.goto(`${baseUrl}/?recovery=${Date.now()}`, { waitUntil: 'networkidle', timeout: 15000 });
             await page.evaluate(() => {
-                localStorage.setItem('dawnCubeOpeningSeen', 'true');
+                document.getElementById('prologue-overlay')?.classList.remove('active');
                 localStorage.setItem('dimensionHackDevMode', 'true');
                 localStorage.setItem('dimensionHackActTwoUnlocked', 'true');
                 localStorage.setItem('dimensionHackUnlockedActs', JSON.stringify([1, 2, 3]));
@@ -542,7 +551,7 @@ async function runCombinedAcceptanceTest(page, baseUrl, taskId, reportFile) {
     // 安全刷新：确保从干净的主菜单进入关卡选择（崩溃恢复后可能状态异常）
     await page.goto(`${baseUrl}/?pre_l13=${Date.now()}`, { waitUntil: 'networkidle', timeout: 15000 });
     await page.evaluate(() => {
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        document.getElementById('prologue-overlay')?.classList.remove('active');
         document.getElementById('settings-overlay')?.classList.remove('active');
         localStorage.setItem('dimensionHackDevMode', 'true');
         localStorage.setItem('dimensionHackActTwoUnlocked', 'true');

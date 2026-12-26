@@ -15,7 +15,6 @@ const runtimeFiles = [
   'render.js',
   'dialogue.js',
   'story.js',
-  'opening.js',
   'main.js',
 ];
 

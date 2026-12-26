@@ -20,7 +20,8 @@ function assertCheck(failures, condition, message) {
 
 async function dismissPrologue(page) {
     await page.evaluate(() => {
-        localStorage.setItem('dawnCubeOpeningSeen', 'true');
+        document.querySelector('#btn-prologue-skip')?.click();
+        document.querySelector('#prologue-overlay')?.classList.remove('active');
     });
     await page.waitForTimeout(250);
 }

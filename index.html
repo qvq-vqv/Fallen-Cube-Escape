@@ -34,6 +34,16 @@
         }
     })();
     window.DAWN_BOOT_ERRORS = [];
+    function closePrologueFallback() {
+        var prologue = document.getElementById('prologue-overlay');
+        var landing = document.getElementById('landing-overlay');
+        var setup = document.getElementById('setup-overlay');
+        var game = document.getElementById('game-container');
+        if (prologue) prologue.classList.remove('active');
+        if (landing) landing.classList.add('active');
+        if (setup) setup.classList.remove('active');
+        if (game) game.classList.add('preplay-stage');
+    }
     window.onerror = function(msg, url, line, col, error) {
         window.DAWN_BOOT_ERRORS.push({ type: 'error', msg: String(msg || ''), url: url || '', line: line || 0, col: col || 0 });
         if (window.console && console.error) console.error('Dawn boot error:', msg, url, line, col, error || '');
@@ -43,6 +53,10 @@
         var msg = event.reason && event.reason.message ? event.reason.message : event.reason;
         window.DAWN_BOOT_ERRORS.push({ type: 'rejection', msg: String(msg || '') });
         if (window.console && console.error) console.error('Dawn boot rejection:', msg);
+    });
+    window.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('btn-prologue-skip')?.addEventListener('click', closePrologueFallback);
+        document.getElementById('btn-prologue-start')?.addEventListener('click', closePrologueFallback);
     });
     </script>
     <meta charset="UTF-8">
@@ -119,18 +133,31 @@
         </section>
     </div>
 
-    <!-- 开场：宿舍折叠、坠落、落在魔方上。画面由 opening.js 画在 canvas 上，新玩家第一次开始时播放 -->
-    <div id="prologue-overlay" class="overlay opening-overlay" aria-hidden="true">
-        <canvas class="opening-canvas" aria-hidden="true"></canvas>
-        <button id="btn-prologue-skip" class="opening-skip" type="button" data-i18n="opening.skip">跳过 ›</button>
-        <div class="opening-talk">
-            <p class="opening-caption" aria-live="polite"></p>
-            <button class="opening-ask" type="button" data-i18n="opening.ask">点亮她旁边的格子</button>
-            <div class="opening-choices">
-                <button class="opening-choice" type="button" data-opening-reply="steady"><b>(｀・ω・´)</b><span data-i18n="opening.reply.steady">我会先证明自己。</span></button>
-                <button class="opening-choice" type="button" data-opening-reply="warm"><b>(´･ω･`)</b><span data-i18n="opening.reply.warm">我也不知道，但我会看着你。</span></button>
-                <button class="opening-choice" type="button" data-opening-reply="tease"><b>(¬‿¬)</b><span data-i18n="opening.reply.tease">陌生人救援服务，试营业。</span></button>
+    <!-- 第一幕通讯序章 -->
+    <div id="prologue-overlay" class="overlay story-overlay active">
+        <div class="crt-prologue">
+            <div class="crt-scanlines" aria-hidden="true"></div>
+            <div class="crt-stage" aria-hidden="true">
+                <div class="wire-cube">
+                    <i></i><i></i><i></i><i></i>
+                    <i></i><i></i><i></i><i></i>
+                    <span></span>
+                </div>
             </div>
+            <section class="crt-terminal" aria-live="polite">
+                <div class="crt-topline">
+                    <span>DAWN_LINK://SELF_CHECK</span>
+                    <button class="btn-lang-toggle" type="button" data-lang-toggle>中 / EN</button>
+                </div>
+                <div id="prologue-feed" class="prologue-feed"></div>
+                <div id="prologue-replies" class="prologue-replies">
+                    <button class="terminal-choice" type="button" data-prologue-reply="steady">(｀・ω・´)</button>
+                    <button class="terminal-choice" type="button" data-prologue-reply="warm">(´･ω･`)</button>
+                    <button class="terminal-choice" type="button" data-prologue-reply="tease">(¬‿¬)</button>
+                </div>
+                <button id="btn-prologue-start" class="btn btn-primary btn-large is-hidden" data-i18n="prologue.enter">进入链路</button>
+                <button id="btn-prologue-skip" class="btn btn-secondary btn-large">SKIP</button>
+            </section>
         </div>
     </div>
 
@@ -513,11 +540,6 @@
                     <button id="settings-tutorial-btn" class="settings-toggle" type="button" aria-pressed="true"></button>
                 </article>
 
-                <article id="settings-opening-card" class="settings-card">
-                    <span class="settings-label" data-i18n="settings.opening">开场</span>
-                    <button id="settings-opening-btn" class="settings-toggle" type="button" data-i18n="settings.openingBtn">重看一遍</button>
-                </article>
-
                 <article class="settings-card">
                     <span class="settings-label" data-i18n="settings.sound">声音</span>
                     <button id="settings-audio-btn" class="settings-toggle" type="button" aria-pressed="true">
@@ -709,7 +731,6 @@ Special Thanks ............ Operating Agent
     <script src="render.js?v=20261125-sound2"></script>
     <script src="dialogue.js?v=20261118-qa-fixes"></script>
     <script src="story.js?v=20261118-qa-fixes"></script>
-    <script src="opening.js"></script>
     <script src="main.js?v=20261125-sound2"></script>
 </body>
 </html>

@@ -36,6 +36,10 @@ document.addEventListener('DOMContentLoaded', () => {
     feel.init();
 
     const prologueOverlay = document.getElementById('prologue-overlay');
+    const btnPrologueStart = document.getElementById('btn-prologue-start');
+    const btnPrologueSkip = document.getElementById('btn-prologue-skip');
+    const prologueFeed = document.getElementById('prologue-feed');
+    const prologueReplies = document.getElementById('prologue-replies');
     const landingOverlay = document.getElementById('landing-overlay');
     const landingStartBtn = document.getElementById('landing-start-btn');
     const landingLevelsBtn = document.getElementById('landing-levels-btn');
@@ -175,8 +179,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
     }
     const settingsResetTutorialsBtn = document.getElementById('settings-reset-tutorials-btn');
-    const settingsOpeningCard = document.getElementById('settings-opening-card');
-    const settingsOpeningBtn = document.getElementById('settings-opening-btn');
     const settingsClearProgressBtn = document.getElementById('settings-clear-progress-btn');
     const settingsLangBtns = document.querySelectorAll('[data-settings-lang]');
     const settingsPrecisionBtns = document.querySelectorAll('[data-settings-precision]');
@@ -537,28 +539,150 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('pointerdown', wakeAudio, { once: true });
 
-    const OPENING_SEEN_KEY = 'dawnCubeOpeningSeen';
-
-    // Only for someone starting from nothing: no cleared level, never watched or skipped it.
-    function shouldPlayOpening() {
-        return selectedLevelIndex === 0
-            && completedLevels.size === 0
-            && localStorage.getItem(OPENING_SEEN_KEY) !== 'true';
+    function closePrologue() {
+        clearPrologueTimers();
+        prologueOverlay?.classList.remove('active');
+        landingOverlay?.classList.add('active');
+        setupOverlay.classList.remove('active');
+        gameContainer.classList.add('preplay-stage');
+        render.setPresentationMode?.('landing');
+        renderCommsScene(dialogueScript.defaultScene, { force: true });
+        feel.note(window.t?.('prologue.linkReady') || '链路已接通', 'info');
     }
 
-    async function playOpening() {
-        audio.start();
-        render.setCovered?.(true);
-        const opening = window.DawnOpening.play({
-            overlay: prologueOverlay,
-            text: key => window.t?.(key) || key,
-            sound: (name, detail) => audio.play(name, detail),
-            reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    const prologueScripts = {
+        zh: [
+            { who: 'sys', text: 'LINK SELF-CHECK... failed twice, trying anyway.' },
+            { who: 'sys', text: '未知坐标: CUBE_SURFACE / 呼吸信号: 1' },
+            { who: 'dawn', text: '*抱膝捂脸哭*' },
+            { who: 'dawn', text: '...!你是谁？我这是在哪？为什么我来到这里了？' },
+            { who: 'dawn', text: '我刚才在床上。床塌了，我掉了好久。' },
+            { who: 'dawn', text: '那个发亮的格子是你点的吗？你是想让我走上去？' },
+            { who: 'dawn', text: '我想回家。……我能信你吗？' }
+        ],
+        en: [
+            { who: 'sys', text: 'LINK SELF-CHECK... failed twice, trying anyway.' },
+            { who: 'sys', text: 'Unknown coordinate: CUBE_SURFACE / heartbeat: 1' },
+            { who: 'dawn', text: '*hugs her knees, hiding her face, crying*' },
+            { who: 'dawn', text: '...! Who are you? Where am I? Why am I here?' },
+            { who: 'dawn', text: 'I was in bed. It caved in. I fell for a long time.' },
+            { who: 'dawn', text: 'Did you light up that tile? You want me to step on it?' },
+            { who: 'dawn', text: 'I want to go home. ...Can I trust you?' }
+        ]
+    };
+
+    const prologueReplyText = {
+        zh: {
+            steady: '*想了想* 好吧，我也没什么其他路。',
+            warm: '……嗯。那你别突然不见。',
+            tease: '我现在笑不出来。……你在就行。'
+        },
+        en: {
+            steady: '*thinks* Okay. It is not like I have another way.',
+            warm: '...Okay. Then do not disappear on me.',
+            tease: 'I cannot laugh right now. ...Just stay there.'
+        }
+    };
+    const prologueTimers = new Set();
+    let prologueRenderedLines = [];
+
+    function clearPrologueTimers() {
+        prologueTimers.forEach(timer => {
+            window.clearTimeout(timer);
+            window.clearInterval(timer);
         });
-        await opening.ready;
-        localStorage.setItem(OPENING_SEEN_KEY, 'true');
-        render.setCovered?.(false);
-        return opening;
+        prologueTimers.clear();
+    }
+
+    function schedulePrologue(fn, delay) {
+        const timer = window.setTimeout(() => {
+            prologueTimers.delete(timer);
+            fn();
+        }, delay);
+        prologueTimers.add(timer);
+        return timer;
+    }
+
+    function getProloguePrefix(who) {
+        if (who === 'sys') return '> ';
+        if (who === 'you') return window.currentLang === 'en' ? 'You: ' : '你：';
+        return 'Dawn: ';
+    }
+
+    function appendPrologueLine(line, options = {}) {
+        if (!prologueFeed) return;
+        if (options.remember !== false) {
+            prologueRenderedLines.push({ ...line });
+        }
+        const row = document.createElement('p');
+        row.className = `prologue-line ${line.who}`;
+        const prefix = getProloguePrefix(line.who);
+        const text = textOf(line.text);
+        row.textContent = prefix;
+        prologueFeed.appendChild(row);
+        prologueFeed.scrollTo?.({ top: prologueFeed.scrollHeight, behavior: 'smooth' });
+        if (options.instant) {
+            row.textContent = `${prefix}${text}`;
+            return;
+        }
+        let index = 0;
+        const timer = window.setInterval(() => {
+            index += 1;
+            row.textContent = `${prefix}${text.slice(0, index)}`;
+            prologueFeed.scrollTo?.({ top: prologueFeed.scrollHeight, behavior: 'smooth' });
+            if (index >= text.length) {
+                window.clearInterval(timer);
+                prologueTimers.delete(timer);
+            }
+        }, line.who === 'sys' ? 12 : 18);
+        prologueTimers.add(timer);
+    }
+
+    function runPrologueSequence() {
+        if (!prologueFeed) return;
+        clearPrologueTimers();
+        prologueRenderedLines = [];
+        prologueFeed.innerHTML = '';
+        prologueReplies?.classList.add('is-disabled');
+        btnPrologueStart?.classList.add('is-hidden');
+        const lines = prologueScripts[window.currentLang === 'en' ? 'en' : 'zh'];
+        lines.forEach((line, index) => {
+            schedulePrologue(() => appendPrologueLine({ ...line, scriptIndex: index }), 280 + index * 620);
+        });
+        schedulePrologue(() => prologueReplies?.classList.remove('is-disabled'), 520 + lines.length * 620);
+    }
+
+    function translateStoredPrologueLine(line) {
+        const lang = window.currentLang === 'en' ? 'en' : 'zh';
+        if (Number.isInteger(line.scriptIndex)) {
+            return { ...prologueScripts[lang][line.scriptIndex], scriptIndex: line.scriptIndex };
+        }
+        if (line.replyTone) {
+            if (line.who === 'you') {
+                return { ...line, text: window.t?.(`prologue.reply.${line.replyTone}`) || line.replyTone };
+            }
+            if (line.who === 'dawn') {
+                return { ...line, text: prologueReplyText[lang][line.replyTone] || prologueReplyText[lang].steady };
+            }
+        }
+        return line;
+    }
+
+    function rerenderPrologueLanguageInPlace() {
+        if (!prologueFeed) return;
+        clearPrologueTimers();
+        const rendered = prologueRenderedLines.map(translateStoredPrologueLine);
+        prologueRenderedLines = [];
+        prologueFeed.innerHTML = '';
+        rendered.forEach(line => appendPrologueLine(line, { instant: true }));
+    }
+
+    function handlePrologueReply(tone) {
+        const lang = window.currentLang === 'en' ? 'en' : 'zh';
+        appendPrologueLine({ who: 'you', replyTone: tone, text: window.t?.(`prologue.reply.${tone}`) || tone });
+        appendPrologueLine({ who: 'dawn', replyTone: tone, text: prologueReplyText[lang][tone] || prologueReplyText[lang].steady });
+        prologueReplies?.classList.add('is-disabled');
+        btnPrologueStart?.classList.remove('is-hidden');
     }
 
     function getActiveTerminalTab() {
@@ -1109,12 +1233,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Every control outside the board gets its sound here, by what it does.
     // Capture phase, so the named sound comes before the generic one a handler may play.
     const UI_SOUND_RULES = [
-        ['uiStart', '#landing-start-btn, #inspect-start-btn, #start-btn, .btn-restart, #btn-console-reset, #btn-reset'],
+        ['uiStart', '#landing-start-btn, #inspect-start-btn, #start-btn, #btn-prologue-start, .btn-restart, #btn-console-reset, #btn-reset'],
         ['uiBack', '#setup-back-btn, #inspect-back-btn, #settings-close-btn, #archive-close-btn, #credits-close-btn, #btn-console-resume, #btn-main-menu, #dawn-chat-close-btn, #tutorial-helper-close, #tutorial-dialogue-close, #btn-skip-tutorial, #btn-prologue-skip'],
         ['uiOpen', '#landing-levels-btn, #landing-archive-btn, #landing-settings-btn, #landing-credits-btn, #btn-esc-menu, #btn-console-settings, #btn-toggle-analysis, #comms-float-bubble, #tools-float-bubble'],
         ['uiDanger', '.settings-toggle.danger'],
         ['uiToggle', '.settings-segment, .settings-toggle, [data-lang-toggle], .keybind-button, [data-tool-mode], .act-page-tab'],
-        ['uiSelect', '.level-card, .terminal-choice, .kaomoji-btn, .opening-choice']
+        ['uiSelect', '.level-card, .terminal-choice, .kaomoji-btn']
     ];
     const UI_SOUND_SELF = '#audio-toggle, #settings-audio-btn, #btn-undo, #btn-gameover-undo, #btn-rotate-cw, #btn-rotate-ccw';
 
@@ -1775,7 +1899,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderSettingsPanel() {
-        settingsOpeningCard?.classList.toggle('is-hidden', isGameActive);
         settingsLangBtns.forEach(btn => {
             const active = btn.dataset.settingsLang === window.currentLang;
             btn.classList.toggle('active', active);
@@ -2303,7 +2426,6 @@ document.addEventListener('DOMContentLoaded', () => {
             showLanding();
             return;
         }
-        const opening = shouldPlayOpening() ? await playOpening() : null;
         if (typeof render !== 'undefined') render.clearTutorialCameraMemo?.();
         clearTutorialChrome({ resetTutorialState: true });
         setupOverlay.classList.remove('active');
@@ -2322,7 +2444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isGameActive = true;
 
         const startToken = ++levelStartToken;
-        if (!opening) await showLoadingSequence(game.levels[selectedLevelIndex]);
+        await showLoadingSequence(game.levels[selectedLevelIndex]);
         if (startToken !== levelStartToken || !isGameActive) return;
         game.initLevel(selectedLevelIndex, false);
         const startSession = game.levelSession;
@@ -2336,13 +2458,7 @@ document.addEventListener('DOMContentLoaded', () => {
         syncArchiveForLevelStart(selectedLevelIndex);
         updateLayerDropdown(game.N);
         initRenderScene();
-        if (opening) {
-            // The opening ends on this level's own camera angle, so the camera must already be there.
-            await render.flyToGameCamera?.(1);
-            await opening.turn(render.getCameraView?.());
-        } else {
-            await render.flyToGameCamera?.(980);
-        }
+        await render.flyToGameCamera?.(980);
         // Player may have quit to the level book or restarted during the fly-in.
         if (startIsStale()) {
             gameContainer.classList.remove('is-entering');
@@ -2525,10 +2641,19 @@ document.addEventListener('DOMContentLoaded', () => {
     initRenderScene();
     render.setPresentationMode?.('landing');
     applyLanguage();
+    runPrologueSequence();
     if (analysisToneSelect) {
         analysisToneSelect.value = localStorage.getItem('failureAnalysisTone') || 'coach';
     }
 
+    btnPrologueStart?.addEventListener('click', closePrologue);
+    btnPrologueSkip?.addEventListener('click', closePrologue);
+    prologueReplies?.addEventListener('click', event => {
+        if (prologueReplies.classList.contains('is-disabled')) return;
+        const btn = event.target.closest('[data-prologue-reply]');
+        if (!btn) return;
+        handlePrologueReply(btn.dataset.prologueReply);
+    });
     langToggleBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             window.setLanguage?.(window.currentLang === 'en' ? 'zh' : 'en');
@@ -2536,6 +2661,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     window.addEventListener('languageChanged', () => {
         applyLanguage();
+        if (prologueOverlay?.classList.contains('active')) {
+            rerenderPrologueLanguageInPlace();
+        }
         if (commsState.activeSceneId) {
             renderCommsScene(commsState.activeSceneId, { force: true });
         }
@@ -2864,12 +2992,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
-    settingsOpeningBtn?.addEventListener('click', async () => {
-        if (isGameActive || prologueOverlay.classList.contains('active')) return;
-        closeSettings();
-        const opening = await playOpening();
-        await opening.turn();
-    });
     settingsClearProgressBtn?.addEventListener('click', () => {
         const confirmed = window.confirm(window.t?.('settings.clearConfirm') || '清除所有关卡进度、档案和成就？这个操作不能撤销。');
         if (!confirmed) return;
@@ -2882,8 +3004,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'dimensionHackActTwoUnlocked:hard',
             'dimensionHackArchiveEntries',
             'dimensionHackAchievements',
-            'dimensionHackTrust',
-            OPENING_SEEN_KEY
+            'dimensionHackTrust'
         ].forEach(key => localStorage.removeItem(key));
         completedLevels.clear();
         unlockedActs.clear();

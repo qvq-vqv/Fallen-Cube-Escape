@@ -1812,17 +1812,6 @@ class RenderEngine {
         });
     }
 
-    getCameraView() {
-        if (!this.camera || !this.gameLookAtTarget) return null;
-        // Where the camera is settling, not where it happens to look on this frame.
-        return { pos: this.camera.position.toArray(), target: this.gameLookAtTarget.toArray() };
-    }
-
-    // While a full-screen scene hides the board there is nothing to draw.
-    setCovered(covered) {
-        this.covered = covered;
-    }
-
     updateCameraFlight() {
         if (!this.cameraFlight || !this.camera) return;
         const { startPosition, targetPosition, targetLookAt, startTime, duration, resolve } = this.cameraFlight;
@@ -4969,7 +4958,6 @@ class RenderEngine {
             return;
         }
         this.animationFrameId = requestAnimationFrame(this.boundAnimate);
-        if (this.covered) return;
         const frameNow = performance.now();
         const frameInterval = this.lowPowerMode ? this.lowPowerFrameIntervalMs : this.visibleFrameIntervalMs;
         if (this.lastRenderFrameAt && frameNow - this.lastRenderFrameAt < frameInterval) {
