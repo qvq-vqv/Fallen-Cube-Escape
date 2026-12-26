@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const landingLevelsBtn = document.getElementById('landing-levels-btn');
     const landingArchiveBtn = document.getElementById('landing-archive-btn');
     const landingWebglNote = document.getElementById('landing-webgl-note');
-    const landingDifficultyDesc = document.getElementById('landing-difficulty-desc');
+    const settingsDifficultyDesc = document.getElementById('settings-difficulty-desc');
     const landingSkipTutorial = document.getElementById('landing-skip-tutorial');
     const difficultyBtns = document.querySelectorAll('[data-difficulty]');
     const settingsTutorialBtn = document.getElementById('settings-tutorial-btn');
@@ -1714,7 +1714,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (landingStartBtn) landingStartBtn.disabled = !canRender3D;
         landingWebglNote?.classList.toggle('is-hidden', canRender3D);
-        if (landingDifficultyDesc) landingDifficultyDesc.textContent = window.t?.(`difficulty.${settingsState.difficulty}Desc`) || '';
         if (landingSkipTutorial) landingSkipTutorial.checked = settingsState.skipTutorials;
     }
 
@@ -1969,6 +1968,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', String(active));
         });
+        if (settingsDifficultyDesc) settingsDifficultyDesc.textContent = window.t?.(`difficulty.${settingsState.difficulty}Desc`) || '';
         if (settingsTutorialBtn) {
             settingsTutorialBtn.classList.toggle('active', !settingsState.skipTutorials);
             settingsTutorialBtn.setAttribute('aria-pressed', String(!settingsState.skipTutorials));
