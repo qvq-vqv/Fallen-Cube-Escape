@@ -3078,14 +3078,19 @@ class GameEngine {
             victoryTitle.dataset.text = title;
         }
         if (victoryMessage) {
-            victoryMessage.innerText = isActFinale
-                ? this.textOf(this.currentLevel.finaleMessage) || this.t('victory.actFinaleMessage', '门开了。坏消息：外面还有一个更大的立方体。')
+            victoryMessage.innerText = this.currentLevel?.finaleMessage
+                ? this.textOf(this.currentLevel.finaleMessage)
+                : isActFinale
+                ? this.t('victory.actFinaleMessage', '门开了。坏消息：外面还有一个更大的立方体。')
                 : this.t('victory.message', 'Dawn 出门了，暂时安全。');
         }
         document.getElementById('act-ending-comic')?.classList.toggle('is-hidden', !isActFinale);
         const victoryButton = document.querySelector('#victory-overlay .btn-restart');
         if (victoryButton) {
-            victoryButton.innerText = isActFinale ? this.t('victory.actTwoButton', '进入第二幕') : this.t('victory.next', '下一关');
+            const isLastLevel = this.currentLevelIndex >= this.levels.length - 1;
+            victoryButton.innerText = isActFinale
+                ? this.t('victory.actTwoButton', '进入第二幕')
+                : isLastLevel ? this.t('victory.toLevelBook', '回到残局册') : this.t('victory.next', '下一关');
         }
         const billingTitle = typeof window !== 'undefined' && window.t ? window.t('console.billing') : '📊 [神经连接评估账单]';
         const labelSurvival = typeof window !== 'undefined' && window.t ? window.t('console.survival_status') : '· 观察对象 (Dawn) 体征';

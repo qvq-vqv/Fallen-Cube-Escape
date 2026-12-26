@@ -212,7 +212,7 @@
                 zh: '根还在，剪掉的就会再长回来。剪一次，只是买一点时间。',
                 en: 'Leave the root and it all comes back. A cut only buys time.'
             },
-            tutorial: growthCue('三', 'three', '挑好时候再剪。试试只拧一次就出去。', 'Pick your moment. See if one turn is enough.'),
+            tutorial: growthCue('三', 'three', '挑好时候再剪。', 'Pick your moment, then cut.'),
             helper: [
                 { zh: '剪一次，买一点时间', en: 'A cut buys time' },
                 { zh: '一开局就剪，它会再长回来。先走，再剪。', en: 'Cut right away and it grows back. Walk first, then cut.' }
@@ -318,12 +318,12 @@
                 icon: '墙',
                 cue: { zh: '把墙拧过去', en: 'Turn the wall' },
                 goal: { zh: '把老藤拧到追击者和 Dawn 中间。', en: 'Turn the old vine in between Dawn and the chasers.' },
-                tip: { zh: '根跟着一起走，它就不会枯', en: 'It lives if its root comes along' },
+                tip: { zh: '连着根的那一截会活下来', en: 'The piece still on its root lives' },
                 visual: 'vineThreat'
             },
             helper: [
                 { zh: '墙也能拧', en: 'Walls turn too' },
-                { zh: '找一拧：钥匙松开，墙也到位。根跟着走，老藤就不会枯。', en: 'Find one turn that frees the key and moves the wall. Bring its root along and the old vine lives.' }
+                { zh: '拧一次，钥匙就松开了。老藤会断，剩下带根的那一截，正好能挡住追击者。', en: 'One turn frees the key. The old vine breaks, but the piece on its root can still block a chaser.' }
             ],
             vineGrowEvery: 0,
             bestTurns: 7,
@@ -386,7 +386,6 @@
             bestTurns: 7,
             bestRotations: 2,
             validation: { solvable: true, mustUseRotation: true, mustBeatGrowth: true, hasThreats: true },
-            actFinale: true,
             finaleMessage: {
                 zh: '门开了。外面还不是家，但有光，一点一点的，很远。',
                 en: 'The door opens. It isn\'t home yet, but there are lights out there. Small ones, far away.'

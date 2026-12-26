@@ -70,7 +70,7 @@ const pickerStyle = `<style>
     #ch2-open { position: absolute; left: clamp(0.85rem, 0.65rem + 0.7vw, 1.45rem); top: 88px; z-index: 30; min-height: 44px; padding: 0 16px; border: 1px solid #2f5a45; border-radius: 12px; background: #12231c; color: #e9f7ee; font: 600 15px/1 Inter, 'Noto Sans SC', sans-serif; cursor: pointer; }
     #ch2-open:focus-visible { outline: 2px solid #9ff0c0; outline-offset: 2px; }
     .preplay-stage #ch2-open { display: none; }
-    @media (max-width: 760px) { #ch2-open { top: auto; bottom: 84px; } }
+    @media (max-width: 760px) { #ch2-open { top: auto; bottom: 84px; } #game-container:has(#tutorial-helper-card:not(.is-hidden)) #ch2-open { bottom: 148px; } }
     #ch2-note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100000; padding: 10px 18px; border-radius: 12px; background: #e9f7ee; color: #0a1a12; font: 600 15px/1.4 Inter, 'Noto Sans SC', sans-serif; }
     #ch2-note[hidden] { display: none; }
     #ch2-picker { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 18px; border: 1px solid #2f5a45; border-radius: 16px; background: #0b1512; color: #e9f7ee; font: 15px/1.5 Inter, 'Noto Sans SC', sans-serif; }
@@ -140,7 +140,7 @@ const pickerHtml = `<div id="ch2-note" role="status" hidden></div>
         $('ch2-picker').addEventListener('keydown', event => event.stopPropagation());
         window.addEventListener('languageChanged', draw);
         draw();
-        page.start(12, setting, page.state().skip);
+        page.start(12, setting, page.state().skip, false);
     });
     </script>`;
 
@@ -159,7 +159,7 @@ fs.writeFileSync(mainPath, `${main.slice(0, -3)}
     window.DAWN_CHAPTER2_PAGE = {
         levels: () => game.levels.map((level, index) => ({ index, title: textOf(level.title), act: level.act || 1 })).filter(item => item.act === 2),
         state: () => ({ index: selectedLevelIndex, difficulty: settingsState.difficulty, skip: settingsState.skipTutorials }),
-        start(index, difficulty, skip) {
+        start(index, difficulty, skip, briefing = true) {
             closePrologue();
             settingsState.difficulty = difficulty;
             settingsState.skipTutorials = Boolean(skip);
@@ -172,7 +172,10 @@ fs.writeFileSync(mainPath, `${main.slice(0, -3)}
             renderLandingOptions();
             renderSettingsPanel();
             toggleEscConsole(false);
-            startSelectedLevel();
+            // The first level opens at once. A pick shows its briefing first, as the game itself does.
+            landingOverlay?.classList.remove('active');
+            if (briefing) enterInspectPreview(index);
+            else startSelectedLevel();
         }
     };
 });
